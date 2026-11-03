@@ -51,7 +51,7 @@ export default function SiteHeader({ showSearch = false }: { showSearch?: boolea
   return (
     <header className="relative z-[2000] flex flex-wrap items-center justify-between gap-5 border-b border-white/10 pb-5 md:flex-nowrap">
       <SiteLogo />
-      <nav className={`hidden items-center text-sm font-black text-slate-200 md:flex ${showSearch ? "gap-4 xl:gap-5" : "gap-8"}`}>
+      <nav className="hidden shrink-0 items-center gap-4 whitespace-nowrap text-sm font-black text-slate-200 md:flex xl:gap-5">
         {navItems.map((item) => (
           <Link
             key={item.label}
@@ -101,3 +101,4 @@ export default function SiteHeader({ showSearch = false }: { showSearch?: boolea
     </header>
   );
 }
+
