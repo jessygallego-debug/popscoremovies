@@ -47,6 +47,7 @@ export default async function RatePage({
   ]);
   const automaticDecision = movie
     ? resolveAutomaticRatingGenre({
+        movieId: String(movie.id),
         genreNames: movie.genres.map((genre) => genre.name),
         keywords: [
           ...(movie.keywords?.keywords ?? []),

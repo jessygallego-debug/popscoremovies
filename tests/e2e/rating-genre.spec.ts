@@ -42,6 +42,36 @@ test("ambiguous broad genres offer a compact user choice", () => {
   expect(decision.alternatives).toEqual(["comedy", "drama"]);
 });
 
+test("Ladies First uses comedy questions even when fantasy is listed first", () => {
+  const decision = resolveAutomaticRatingGenre({
+    movieId: "1368881",
+    genreNames: ["Fantasy", "Comedy"],
+  });
+
+  expect(decision.genre).toBe("comedy");
+  expect(decision.alternatives).toEqual([]);
+});
+
+test("comedy and fantasy with equal keyword evidence offer both rating genres", () => {
+  const decision = resolveAutomaticRatingGenre({ genreNames: ["Comedy", "Fantasy"] });
+
+  expect(decision.genre).toBe("comedy");
+  expect(decision.confidence).toBe("low");
+  expect(decision.alternatives).toEqual(["comedy", "fantasy"]);
+  expect(applyRatingGenreConsensus(decision, "fantasy").genre).toBe("fantasy");
+});
+
+test("comedy and fantasy use the genre with stronger keyword evidence", () => {
+  expect(resolveAutomaticRatingGenre({
+    genreNames: ["Fantasy", "Comedy"],
+    keywords: ["satire"],
+  }).genre).toBe("comedy");
+  expect(resolveAutomaticRatingGenre({
+    genreNames: ["Comedy", "Fantasy"],
+    keywords: ["magic"],
+  }).genre).toBe("fantasy");
+});
+
 test("a qualified consensus replaces an ambiguous automatic choice", () => {
   const automatic = resolveAutomaticRatingGenre({
     genreNames: ["Mystery", "Thriller"],
