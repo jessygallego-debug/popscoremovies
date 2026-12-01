@@ -17,16 +17,16 @@ function documentary(id: string, answer = 3): MovieDnaRating {
 
 test.describe("Documentary scoring", () => {
   test("uses exactly the four agreed questions and weights", () => {
-    expect(questions.map(({ key, weight }) => ({ key, weight }))).toEqual([
-      { key: "story", weight: 0.35 }, { key: "informativeValue", weight: 0.35 },
-      { key: "presentation", weight: 0.2 }, { key: "rewatchability", weight: 0.1 },
+    expect(questions).toEqual([
+      { key: "story", name: "Storytelling", weight: 0.25 }, { key: "informativeValue", name: "Insight", weight: 0.3 },
+      { key: "presentation", name: "Presentation", weight: 0.2 }, { key: "rewatchability", name: "Impact", weight: 0.25 },
     ]);
     expect(questions.reduce((sum, question) => sum + question.weight, 0)).toBeCloseTo(1);
   });
   test("normalizes endpoints and every intermediate answer", () => {
     for (let answer = 1; answer <= 5; answer++) expect(score(Array(4).fill(answer))).toBeCloseTo((answer - 1) * 25);
-    expect(score([5, 4, 4, 2])).toBeCloseTo(78.75);
-    expect(Math.round(score([5, 4, 4, 2]))).toBe(79);
+    expect(score([5, 4, 4, 2])).toBeCloseTo(68.75);
+    expect(Math.round(score([5, 4, 4, 2]))).toBe(69);
     for (let a = 1; a <= 5; a++) for (let b = 1; b <= 5; b++) for (let c = 1; c <= 5; c++) for (let d = 1; d <= 5; d++) {
       const answers = [a, b, c, d];
       expect(score(answers)).toBeGreaterThanOrEqual(0);
@@ -101,7 +101,7 @@ test.describe("Documentary form", () => {
     }
     await page.screenshot({ path: "artifacts/documentary-rating-desktop.png", fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByRole("heading", { name: "Presentation / Filmmaking", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Presentation", exact: true })).toBeVisible();
     await page.screenshot({ path: "artifacts/documentary-rating-mobile.png", fullPage: true });
     expect(errors).toEqual([]);
   });

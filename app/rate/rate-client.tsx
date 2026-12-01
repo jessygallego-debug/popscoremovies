@@ -398,9 +398,11 @@ export default function RateClient({
 
         <div className="space-y-3 sm:space-y-5">
           {currentGenre.questions.map((question) => {
-            const ratingInfo = selectedGenre === "documentary" && question.key === "story"
+            const isDocumentary = selectedGenre === "documentary";
+            const infoKey = isDocumentary && question.key === "rewatchability" ? "impact" : question.key;
+            const ratingInfo = isDocumentary && question.key === "story"
               ? { title: question.name, description: "How clearly and engagingly did the documentary tell its story? Consider structure, pacing, context, and how well its ideas connect." }
-              : ratingInfoForKey(question.key, question.name);
+              : ratingInfoForKey(infoKey, question.name);
 
             return (
               <div
@@ -412,7 +414,7 @@ export default function RateClient({
                     {question.name}
                   </h2>
                   <RatingInfoPopover
-                    title={ratingInfo.title}
+                    title={isDocumentary ? question.name : ratingInfo.title}
                     description={ratingInfo.description}
                   />
                 </div>
