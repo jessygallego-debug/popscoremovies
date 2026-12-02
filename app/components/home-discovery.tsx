@@ -3,7 +3,7 @@
 import Link from "next/link";
 import localFont from "next/font/local";
 import { useEffect, useState, type ReactNode } from "react";
-import HomeMovieCard from "@/app/components/home-movie-card";
+import HomeMovieCard, { type HomeScore } from "@/app/components/home-movie-card";
 import { HomeShelf } from "@/app/components/home-shelf";
 import { HomeExtras } from "@/app/components/home-extras";
 import MovieSearch from "@/app/components/movie-search";
@@ -24,12 +24,15 @@ const features = [
 
 const outline = "inline-flex min-h-11 items-center justify-center rounded-full border border-white/20 px-5 text-sm font-bold hover:border-yellow-400 hover:text-yellow-300";
 
-function GenreNavigation({ active, query, search }: { active?: string; query: string; search?: ReactNode }) {
+function GenreNavigation({ active, query, search, topRated }: { active?: string; query: string; search?: ReactNode; topRated: boolean }) {
   const [open, setOpen] = useState(false);
-  const base = query ? `/?query=${encodeURIComponent(query)}` : "/";
   function pill(name: string, id?: string) {
     const selected = id === active;
-    const href = id ? `${base}${query ? "&" : "?"}genre=${id}#trending` : base + "#trending";
+    const params = new URLSearchParams();
+    if (topRated) params.set("view", "top-rated");
+    if (query) params.set("query", query);
+    if (id) params.set("genre", id);
+    const href = params.size ? `/?${params}#trending` : "/#trending";
     return <Link key={id ?? "all"} href={href} prefetch={false} onClick={() => setOpen(false)}
       aria-current={selected ? "true" : undefined}
       className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm font-bold ${selected ? "border-yellow-400 bg-yellow-400 text-slate-950" : "border-white/15 text-slate-200 hover:border-yellow-400 hover:text-yellow-300"}`}>
@@ -56,7 +59,7 @@ function GenreNavigation({ active, query, search }: { active?: string; query: st
   );
 }
 
-export default function HomeDiscovery({ activeGenreId, collectionId, collectionName, curated, initialQuery, missingToken, movies, returnTo, title, today, trending, upcoming }: {
+export default function HomeDiscovery({ activeGenreId, collectionId, collectionName, curated, initialQuery, missingToken, movies, returnTo, title, today, topRated = false, rankingUnavailable = false, rankedScores, trending, upcoming }: {
   activeGenreId?: string;
   collectionId: string;
   collectionName?: string;
@@ -67,6 +70,9 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
   returnTo: string;
   title: string;
   today: string;
+  topRated?: boolean;
+  rankingUnavailable?: boolean;
+  rankedScores?: Record<string, HomeScore>;
   trending: MovieSummary[];
   upcoming: MovieSummary[];
 }) {
@@ -89,7 +95,8 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
 
   const visibleTrending = trending.slice(0, 12);
   const visibleUpcoming = upcoming.slice(0, 12);
-  const scores = useHomeScores(curated ? visibleTrending : movies.filter(movie => movie.release_date && movie.release_date <= today));
+  const liveScores = useHomeScores(topRated ? [] : curated ? visibleTrending : movies.filter(movie => movie.release_date && movie.release_date <= today));
+  const scores = rankedScores ?? liveScores;
   const ratedIds = ratingHistory?.userId === userId ? ratingHistory?.ids : undefined;
   const showMarketing = curated && !isLoading && !user;
   const searchWithGenres = !showMarketing && !collectionId;
@@ -124,8 +131,8 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
       </section>}
 
       <div id="trending" className={searchWithGenres ? "scroll-mt-4 lg:pt-4" : "scroll-mt-4"}>
-        {!collectionId && <GenreNavigation key={activeGenreId ?? "all"} active={activeGenreId} query={initialQuery} search={searchWithGenres ? search : undefined} />}
-        {missingToken && <p className="mb-5 text-sm text-slate-300">Live movie data is currently unavailable.</p>}
+        {!collectionId && <GenreNavigation key={activeGenreId ?? "all"} active={activeGenreId} query={initialQuery} search={searchWithGenres ? search : undefined} topRated={topRated} />}
+        {missingToken && !topRated && <p className="mb-5 text-sm text-slate-300">Live movie data is currently unavailable.</p>}
         {curated ? (
           <div className="space-y-8 pb-8 sm:space-y-10">
             <HomeShelf id="trending-movies" title="Trending Now" description="See what everyone is watching." href="/?view=trending#trending" movies={visibleTrending} renderMovie={movie => card(movie)} />
@@ -135,10 +142,13 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
           </div>
         ) : <section aria-labelledby="home-results-title" className="pb-8">
           <h2 id="home-results-title" className="mb-4 text-2xl font-extrabold sm:text-3xl">{title}</h2>
+          {topRated && !rankingUnavailable && <p className="mb-4 text-sm text-slate-300">Up to 50 movies rated 90% or higher by the PopScore community.</p>}
           {collectionName && <p className="mb-4 text-sm text-slate-300">{movies.length} movies · Release order</p>}
           {movies.length ? <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {movies.map(movie => card(movie))}
-          </div> : <p className="text-slate-300">{collectionName ? "This collection has no movies listed yet." : collectionId ? "This collection could not be loaded. Please search again or try later." : initialQuery ? `No movies found for "${initialQuery}".` : "No movies are available right now."}</p>}
+          </div> : <p className="text-slate-300">{topRated
+            ? rankingUnavailable ? "Top Rated is temporarily unavailable. Please try again later." : "No movies meet the Top Rated criteria for this selection."
+            : collectionName ? "This collection has no movies listed yet." : collectionId ? "This collection could not be loaded. Please search again or try later." : initialQuery ? `No movies found for "${initialQuery}".` : "No movies are available right now."}</p>}
         </section>}
       </div>
     </div>

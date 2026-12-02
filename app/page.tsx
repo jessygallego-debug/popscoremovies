@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import SiteHeader from "@/app/components/site-header";
 import ScrollMemory from "@/app/components/scroll-memory";
 import HomeDiscovery from "@/app/components/home-discovery";
+import { getTopRatedMovies } from "@/lib/home-top-rated";
 import { MOVIE_REGION_COOKIE, resolveMovieRegion } from "@/lib/movie-region";
 import { SITE_DESCRIPTION, SITE_ICON_ALT, SITE_ICON_PATH, SITE_KEYWORDS, SITE_NAME } from "@/lib/site-metadata";
 import { absoluteUrl } from "@/lib/site-url";
@@ -12,20 +13,27 @@ import { genreHref } from "@/lib/urls";
 export async function generateMetadata({
   searchParams,
 }: {
-  searchParams: Promise<{ genre?: string; query?: string; collection?: string }>;
+  searchParams: Promise<{ genre?: string; query?: string; collection?: string; view?: string }>;
 }): Promise<Metadata> {
   const params = await searchParams;
   const activeGenre = MOVIE_GENRE_FILTERS.find(
     (genre) => genre.id === params.genre
   );
-  const pageTitle = activeGenre
+  const topRated = params.view === "top-rated" && !params.query && !params.collection;
+  const pageTitle = topRated
+    ? `Top Rated ${activeGenre ? activeGenre.name + " " : ""}Movies on PopScore`
+    : activeGenre
     ? `${activeGenre.name} Movies: Fan Ratings & PopScore Reviews`
     : "PopScore | Rate Movies Differently";
   const metadataTitle = activeGenre ? pageTitle : { absolute: pageTitle };
-  const description = activeGenre
+  const description = topRated
+    ? "Browse up to 50 movies rated 90% or higher by the PopScore community."
+    : activeGenre
     ? `Browse ${activeGenre.name.toLowerCase()} movies with PopScore fan ratings, recommendations, and community reviews.`
     : SITE_DESCRIPTION;
-  const canonical = activeGenre
+  const canonical = topRated
+    ? absoluteUrl(activeGenre ? `/?view=top-rated&genre=${activeGenre.id}` : "/?view=top-rated")
+    : activeGenre
     ? absoluteUrl(genreHref(activeGenre.name))
     : absoluteUrl("/");
   const image = {
@@ -74,29 +82,33 @@ export default async function Home({ searchParams }: {
   const query = params.query?.trim() ?? "";
   const activeGenre = MOVIE_GENRE_FILTERS.find(genre => genre.id === params.genre);
   const collectionId = params.collection?.trim() ?? "";
-  const view = params.view === "trending" || params.view === "upcoming" ? params.view : undefined;
+  const view = params.view === "trending" || params.view === "upcoming" || params.view === "top-rated" ? params.view : undefined;
+  const topRated = view === "top-rated" && !query && !collectionId;
   const filtered = Boolean(collectionId || query || activeGenre);
   const curated = !filtered && !view;
   const collection = collectionId ? await getMovieCollection(collectionId).catch(() => null) : null;
-  const [movies, trending, upcoming] = await Promise.all([
+  const [movies, trending, upcoming, ranking] = await Promise.all([
     collectionId
       ? collection?.parts ?? []
-      : filtered ? getMovies(query, 160, activeGenre?.id, region).catch(() => []) : [],
+      : filtered && !topRated ? getMovies(query, 160, activeGenre?.id, region).catch(() => []) : [],
     curated || (!filtered && view === "trending") ? getHomepageMovies("trending", region, today, Boolean(view)) : [],
     curated || (!filtered && view === "upcoming") ? getHomepageMovies("upcoming", region, today, Boolean(view)) : [],
+    topRated ? getTopRatedMovies(today, 50, activeGenre?.id).catch(() => null) : undefined,
   ]);
-  const title = collectionId ? collection?.name ?? "Collection unavailable"
+  const title = topRated ? "Top Rated on PopScore"
+    : collectionId ? collection?.name ?? "Collection unavailable"
     : query ? `${activeGenre ? activeGenre.name + " " : ""}Search Results for "${query}"`
     : activeGenre ? `${activeGenre.name} Movies`
     : view === "upcoming" ? "Coming Soon" : "Trending Now";
-  const displayMovies = filtered
+  const displayMovies = topRated ? ranking?.map(entry => entry.movie) ?? []
+    : filtered
     ? movies.filter(movie => collectionId || posterUrl(movie.poster_path) || backdropUrl(movie.backdrop_path, "w500"))
     : view === "upcoming" ? upcoming : trending;
   const returnParams = new URLSearchParams();
   if (query) returnParams.set("query", query);
   if (activeGenre) returnParams.set("genre", activeGenre.id);
   if (collectionId) returnParams.set("collection", collectionId);
-  if (view && !filtered) returnParams.set("view", view);
+  if (view && (!filtered || topRated)) returnParams.set("view", view);
   const returnTo = returnParams.size ? `/?${returnParams}#trending` : "/";
 
   const homeJsonLd = {
@@ -140,6 +152,9 @@ export default async function Home({ searchParams }: {
           returnTo={returnTo}
           title={title}
           today={today}
+          topRated={topRated}
+          rankingUnavailable={ranking === null}
+          rankedScores={ranking ? Object.fromEntries(ranking.map(entry => [entry.movie.id, entry.score])) : undefined}
           trending={curated ? trending : []}
           upcoming={curated ? upcoming : []}
         />

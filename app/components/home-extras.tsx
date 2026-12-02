@@ -175,7 +175,7 @@ export function HomeExtras({ trending, upcoming, ratedIds, today, renderUpcoming
     <StreamingShelf seen={trendingIds} today={today} onMovies={setStreaming} renderMovie={renderMovie} />
     {renderUpcoming()}
     <div ref={topRef} className="empty:min-h-px">
-      {topMovies.length > 0 && <HomeShelf id="top-movies" title="Top Rated on PopScore" description="The movies our community loves most." movies={topMovies} renderMovie={movie => renderMovie(movie, scores[movie.id])} />}
+      {topMovies.length > 0 && <HomeShelf id="top-movies" title="Top Rated on PopScore" description="The movies our community loves most." href="/?view=top-rated#trending" movies={topMovies} renderMovie={movie => renderMovie(movie, scores[movie.id])} />}
     </div>
     <MovieMatch ratedIds={ratedIds} today={today} seen={seen} renderMovie={renderMovie} />
     <section aria-labelledby="home-community"><div ref={ref} />

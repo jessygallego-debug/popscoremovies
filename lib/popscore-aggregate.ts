@@ -13,6 +13,7 @@ type RatingSubmission = {
 
 export type RatingRow = RatingSubmission & {
   movie_title?: string;
+  genre_names?: string[] | null;
   poster_path?: string | null;
   release_date?: string | null;
   id: string;
@@ -99,7 +100,7 @@ export async function fetchRatingRows(
 ) {
   const rows: RatingRow[] = [];
   const filter = movieIds ? `movie_id=in.(${movieIds.map(id => encodeURIComponent(JSON.stringify(id))).join(",")})&` : "";
-  const metadataFields = tableName === "movie_ratings" && !movieIds ? ",movie_title,poster_path,release_date" : "";
+  const metadataFields = tableName === "movie_ratings" && !movieIds ? ",movie_title,poster_path,release_date,genre_names" : "";
   try {
     // Page the result so popular movies cannot truncate other movies' ratings.
     for (let offset = 0; ; offset += 1000) {
