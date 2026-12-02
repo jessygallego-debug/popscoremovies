@@ -22,7 +22,6 @@ const features = [
   { title: "Movie Community", description: "Connect, share and discuss movies.", href: "/community", path: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm4-4a4 4 0 0 1 0 8" },
 ];
 
-const featuredGenres = ["Action", "Adventure", "Comedy", "Drama", "Horror", "Sci-Fi"];
 const outline = "inline-flex min-h-11 items-center justify-center rounded-full border border-white/20 px-5 text-sm font-bold hover:border-yellow-400 hover:text-yellow-300";
 
 function GenreNavigation({ active, query }: { active?: string; query: string }) {
@@ -40,18 +39,15 @@ function GenreNavigation({ active, query }: { active?: string; query: string }) 
 
   return (
     <nav aria-label="Filter movies by genre" className="mb-6">
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="home-scroll flex min-w-0 flex-1 gap-2 overflow-x-auto px-1 py-1 sm:flex-initial">
-          {pill("All Movies")}
-          {MOVIE_GENRE_FILTERS.filter(genre => featuredGenres.includes(genre.name) || genre.id === active).map(genre => pill(genre.name, genre.id))}
-        </div>
-        <button type="button" aria-expanded={open} aria-controls="home-all-genres" onClick={() => setOpen(!open)}
-          className="min-h-11 shrink-0 rounded-full border border-white/15 px-3 text-sm font-bold text-slate-200 hover:border-yellow-400 hover:text-yellow-300">
-          All Genres <span aria-hidden="true">{open ? "−" : "+"}</span>
-        </button>
-      </div>
+      <button type="button" aria-expanded={open} aria-controls="home-all-genres" onClick={() => setOpen(!open)}
+        className="min-h-11 rounded-full border border-white/15 px-3 text-sm font-bold text-slate-200 hover:border-yellow-400 hover:text-yellow-300">
+        All Genres <span aria-hidden="true">{open ? "−" : "+"}</span>
+      </button>
       <div id="home-all-genres" hidden={!open} className="mt-3">
-        <div className="flex flex-wrap gap-2">{MOVIE_GENRE_FILTERS.map(genre => pill(genre.name, genre.id))}</div>
+        <div className="flex flex-wrap gap-2">
+          {pill("All Movies")}
+          {MOVIE_GENRE_FILTERS.map(genre => pill(genre.name, genre.id))}
+        </div>
       </div>
     </nav>
   );
