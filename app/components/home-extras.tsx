@@ -36,8 +36,7 @@ function preferDistinct(movies: MovieSummary[], seen: Set<number>) {
   return [...movies.filter(movie => !seen.has(movie.id)), ...movies.filter(movie => seen.has(movie.id))].slice(0, 12);
 }
 
-function StreamingShelf({ seen, today, onMovies, renderMovie }: {
-  seen: Set<number>;
+function StreamingShelf({ today, onMovies, renderMovie }: {
   today: string;
   onMovies: (movies: MovieSummary[]) => void;
   renderMovie: RenderMovie;
@@ -45,7 +44,7 @@ function StreamingShelf({ seen, today, onMovies, renderMovie }: {
   const { ref, ready } = useNearViewport();
   const [movies, setMovies] = useState<MovieSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const visible = preferDistinct(movies, seen);
+  const visible = movies.slice(0, 12);
   const scores = useHomeScores(visible);
 
   useEffect(() => {
@@ -154,8 +153,7 @@ export function HomeExtras({ trending, upcoming, ratedIds, today, renderUpcoming
 }) {
   const [streaming, setStreaming] = useState<MovieSummary[]>([]);
   const { ref, reviews } = useCommunityPreview();
-  const trendingIds = new Set(trending.map(movie => movie.id));
-  const seen = new Set([...trending, ...preferDistinct(streaming, trendingIds), ...upcoming].map(movie => movie.id));
+  const seen = new Set([...trending, ...streaming, ...upcoming].map(movie => movie.id));
   const { ref: topRef, ready: loadTop } = useNearViewport();
   const [ranked, setRanked] = useState<{ movie: MovieSummary; score: HomeScore }[]>([]);
   useEffect(() => {
@@ -172,7 +170,7 @@ export function HomeExtras({ trending, upcoming, ratedIds, today, renderUpcoming
   topMovies.forEach(movie => seen.add(movie.id));
 
   return <>
-    <StreamingShelf seen={trendingIds} today={today} onMovies={setStreaming} renderMovie={renderMovie} />
+    <StreamingShelf today={today} onMovies={setStreaming} renderMovie={renderMovie} />
     {renderUpcoming()}
     <div ref={topRef} className="empty:min-h-px">
       {topMovies.length > 0 && <HomeShelf id="top-movies" title="Top Rated on PopScore" description="The movies our community loves most." href="/?view=top-rated#trending" movies={topMovies} renderMovie={movie => renderMovie(movie, scores[movie.id])} />}

@@ -1,7 +1,10 @@
 import { searchStreamingCatalog } from "@/lib/streaming-search";
 import { groupStreamingProviders } from "@/lib/streaming-providers";
-import { getStreamingMovies, getStreamingProviders, getStreamingSearchPage, getStreamingSubscriptionIds, MOVIE_GENRE_FILTERS } from "@/lib/tmdb";
+import { getRecentlyReleasedStreamingMovie, getStreamingMovies, getStreamingProviders, getStreamingSearchPage, getStreamingSubscriptionIds, MOVIE_GENRE_FILTERS } from "@/lib/tmdb";
 import { MOVIE_REGION_OPTIONS } from "@/lib/movie-locale";
+
+const RECENT_RELEASE_DAYS = 90;
+const HOMEPAGE_MOVIE_LIMIT = 12;
 
 export async function GET(request: Request) {
   const input = new URL(request.url).searchParams;
@@ -43,13 +46,49 @@ export async function GET(request: Request) {
     if (expandedIds.length) params.set("with_watch_providers", expandedIds.join("|"));
     if (genre) params.set("with_genres", genre);
 
+    const matchesServices = (providerIds: number[]) =>
+      providerIds.some(id => (homepage && !ids.length) || expandedIds.includes(id));
+
+    if (homepage) {
+      // TMDB lists regional digital dates and current availability separately.
+      const today = new Date().toISOString().slice(0, 10);
+      const start = new Date(today + "T00:00:00Z");
+      start.setUTCDate(start.getUTCDate() - RECENT_RELEASE_DAYS);
+      const startDate = start.toISOString().slice(0, 10);
+      const recentParams = new URLSearchParams(params);
+      recentParams.set("region", region);
+      recentParams.set("with_release_type", "4");
+      recentParams.set("release_date.gte", startDate);
+      recentParams.set("release_date.lte", today);
+
+      const recent = await getStreamingMovies(recentParams).catch(() => null);
+      const verified = await Promise.all((recent?.movies ?? [])
+        .filter(movie => movie.poster_path && movie.release_date >= startDate && movie.release_date <= today)
+        .map(movie => getRecentlyReleasedStreamingMovie(movie, region, today).catch(() => null)));
+      const movies = verified.flatMap(entry => entry && matchesServices(entry.providers) ? [entry.movie] : []);
+
+      if (movies.length < HOMEPAGE_MOVIE_LIMIT) {
+        const seen = new Set(movies.map(movie => movie.id));
+        const fallback = await getStreamingMovies(params).catch(error => {
+          if (!movies.length) throw error;
+          return null;
+        });
+        const availability = await Promise.all((fallback?.movies ?? [])
+          .filter(movie => !seen.has(movie.id) && movie.poster_path && movie.release_date && movie.release_date <= today)
+          .map(async movie => ({ movie, providers: await getStreamingSubscriptionIds(movie.id, region).catch(() => []) })));
+        movies.push(...availability.filter(entry => matchesServices(entry.providers)).map(entry => entry.movie));
+      }
+
+      return Response.json({ movies: movies.slice(0, HOMEPAGE_MOVIE_LIMIT), totalPages: 1 });
+    }
+
     const result = await getStreamingMovies(params);
     const availability = await Promise.all(result.movies.map(async movie => ({
       movie, providers: await getStreamingSubscriptionIds(movie.id, region),
     })));
     return Response.json({
       ...result,
-      movies: availability.filter(item => item.providers.some(id => (homepage && !ids.length) || expandedIds.includes(id))).map(item => item.movie),
+      movies: availability.filter(item => matchesServices(item.providers)).map(item => item.movie),
     });
   } catch {
     return Response.json({ error: "Streaming availability is temporarily unavailable. Please try again." }, { status: 503 });

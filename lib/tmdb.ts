@@ -1123,3 +1123,18 @@ export async function getHomepageMovies(
         ? movie.release_date > today && movie.release_date <= (params.get("release_date.lte") ?? "")
         : movie.release_date <= today));
 }
+
+export async function getRecentlyReleasedStreamingMovie(movie: MovieSummary, region: string, today: string) {
+  const details = await tmdbFetch<Pick<MovieSummary, "adult" | "release_date"> & {
+    "watch/providers"?: TmdbMovieWatchProvidersResponse;
+  }>(`/movie/${movie.id}?append_to_response=watch/providers`, {
+    signal: AbortSignal.timeout(8000),
+    revalidate: 43200,
+  });
+  if (!details?.release_date || details.release_date > today || details.adult) return null;
+  const providers = details["watch/providers"]?.results?.[region]?.flatrate ?? [];
+  return {
+    movie: { ...movie, release_date: details.release_date },
+    providers: providers.map(provider => provider.provider_id),
+  };
+}
