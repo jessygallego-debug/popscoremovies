@@ -1,202 +1,13 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
 import { cookies, headers } from "next/headers";
-import { MOVIE_REGION_COOKIE, resolveMovieRegion } from "@/lib/movie-region";
-import Link from "next/link";
-import { Suspense } from "react";
-import EmojiIcon from "@/app/components/emoji-icon";
-import AddToWatchlistButton from "@/app/components/add-to-watchlist-button";
-import HomeGenreFilter from "@/app/components/home-genre-filter";
-import MovieSearch from "@/app/components/movie-search";
-import MoviePosterImage from "@/app/components/movie-poster-image";
-import PopScoreDisplay from "@/app/components/popscore-display";
 import SiteHeader from "@/app/components/site-header";
 import ScrollMemory from "@/app/components/scroll-memory";
-import {
-  SITE_DESCRIPTION,
-  SITE_ICON_ALT,
-  SITE_ICON_PATH,
-  SITE_KEYWORDS,
-  SITE_NAME,
-} from "@/lib/site-metadata";
-import { getSiteEngagementTotals } from "@/lib/site-stats";
+import HomeDiscovery from "@/app/components/home-discovery";
+import { MOVIE_REGION_COOKIE, resolveMovieRegion } from "@/lib/movie-region";
+import { SITE_DESCRIPTION, SITE_ICON_ALT, SITE_ICON_PATH, SITE_KEYWORDS, SITE_NAME } from "@/lib/site-metadata";
 import { absoluteUrl } from "@/lib/site-url";
-import {
-  backdropUrl,
-  formatReleaseMonthYear,
-  getMovies,
-  getMovieCollection,
-  isTmdbConfigured,
-  MOVIE_GENRE_FILTERS,
-  MovieSummary,
-  posterUrl,
-} from "@/lib/tmdb";
-import { genreHref, movieHref as seoMovieHref } from "@/lib/urls";
-
-const TMDB_GENRE_LABELS = new Map(
-  MOVIE_GENRE_FILTERS.filter((genre) => Number.isFinite(Number(genre.id))).map(
-    (genre) => [Number(genre.id), genre.name]
-  )
-);
-
-const heroFont = localFont({ src: "../public/fonts/manrope-extrabold.ttf", weight: "800", display: "swap", fallback: ["Arial"], adjustFontFallback: "Arial" });
-
-const whyPopScoreCards = [
-  {
-    title: "Personalized Recommendations",
-    description:
-      "Get movie suggestions based on your ratings, favorite genres, and unique taste.",
-  },
-  {
-    title: "Genre-Specific Ratings",
-    description:
-      "Action, Horror, Comedy, and Romance each use questions tailored to what matters most in that genre.",
-  },
-  {
-    title: "Join the Community",
-    description:
-      "Follow movie fans, share reviews, and see what people are watching and discussing right now.",
-  },
-  {
-    title: "Discover Hidden Gems",
-    description:
-      "Rate movies you love and let Movie Match uncover personalized recommendations you might have otherwise missed.",
-  },
-];
-
-function genreLabelsForMovie(movie: MovieSummary) {
-  return (
-    movie.genre_ids
-      ?.map((genreId) => TMDB_GENRE_LABELS.get(genreId))
-      .filter((genreName): genreName is string => Boolean(genreName))
-      .slice(0, 3) ?? []
-  );
-}
-
-function hasMovieArtwork(movie: MovieSummary) {
-  return Boolean(movieArtworkUrl(movie));
-}
-
-function movieArtworkUrl(movie: MovieSummary) {
-  return (
-    posterUrl(movie.poster_path) ?? backdropUrl(movie.backdrop_path, "w500")
-  );
-}
-
-async function HeroStats({ stats: pendingStats }: { stats: ReturnType<typeof getSiteEngagementTotals> }) {
-  const stats = await pendingStats;
-  return <>
-      <div
-        aria-label={`${stats.totalRatings.toLocaleString()} ratings submitted`}
-        className="absolute left-3 top-3 z-30 rounded-2xl border border-yellow-400/25 bg-black/55 px-2.5 py-1.5 text-xs font-black text-yellow-300 shadow-lg shadow-yellow-400/10 backdrop-blur md:left-5 md:top-5 md:px-4 md:py-2.5 md:text-sm"
-      >
-        <EmojiIcon emoji="🍿" size={16} /> {stats.totalRatings.toLocaleString()}
-      </div>
-      <div
-        aria-label={`${stats.totalMoviesRated.toLocaleString()} movies rated`}
-        className="absolute right-3 top-3 z-30 rounded-2xl border border-yellow-400/25 bg-black/55 px-2.5 py-1.5 text-xs font-black text-yellow-300 shadow-lg shadow-yellow-400/10 backdrop-blur md:right-5 md:top-5 md:px-4 md:py-2.5 md:text-sm"
-      >
-        <EmojiIcon emoji="🎬" size={16} /> {stats.totalMoviesRated.toLocaleString()}
-      </div>
-  </>;
-}
-
-function HeroVisual({
-  movies,
-  stats,
-}: {
-  movies: MovieSummary[];
-  stats: ReturnType<typeof getSiteEngagementTotals>;
-}) {
-  const heroMovies = movies.filter((movie) => movie.poster_path).slice(0, 3);
-
-  return (
-    <div className="relative min-h-[250px] w-full overflow-hidden rounded-[1.5rem] border border-slate-800/80 bg-[radial-gradient(circle_at_center,rgba(250,204,21,0.24),transparent_42%),linear-gradient(135deg,rgba(15,23,42,0.82),rgba(2,6,23,0.96))] p-4 shadow-2xl shadow-black/40 sm:min-h-[340px] sm:rounded-[2rem] sm:p-6 lg:min-h-[420px] lg:max-w-[720px] lg:justify-self-end">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_20%,rgba(250,204,21,0.18),transparent_28%),radial-gradient(circle_at_15%_80%,rgba(59,130,246,0.16),transparent_30%)]" />
-      <Suspense fallback={null}><HeroStats stats={stats} /></Suspense>
-      <div className="relative z-10 flex h-full items-center justify-center">
-        <div className="relative h-[210px] w-full max-w-[320px] sm:h-[280px] sm:max-w-[420px] lg:h-[340px] lg:max-w-[440px]">
-          {heroMovies.map((movie, index) => {
-            const offsets = [
-              "left-[3%] top-[22%] z-10 rotate-[-8deg] scale-[0.86] md:left-[0%] md:top-[18%]",
-              "left-[32%] top-[4%] z-20 rotate-[2deg] scale-100 md:left-[27%] md:top-[1%]",
-              "right-[1%] top-[24%] z-10 rotate-[8deg] scale-[0.88] md:right-[0%] md:top-[20%]",
-            ];
-            const position = heroMovies.length === 1
-              ? "left-[29%] top-[4%] z-20 rotate-[2deg] scale-100 md:left-[26%] md:top-[1%]"
-              : offsets[index];
-
-            return (
-              <div
-                key={movie.id}
-                className={`absolute block w-[42%] overflow-hidden rounded-[1.35rem] border border-white/15 bg-slate-950 shadow-2xl shadow-black/60 transition duration-500 motion-safe:animate-[popFloat_8s_ease-in-out_infinite] hover:z-30 hover:-translate-y-2 hover:rotate-0 hover:border-yellow-400/70 md:w-[48%] ${position}`}
-                style={{ animationDelay: `${index * 0.8}s` }}
-              >
-                <Link data-remember-scroll href={seoMovieHref(movie)} className="block">
-                <div className="relative aspect-[2/3]">
-                  <MoviePosterImage
-                    eager
-                    src={posterUrl(movie.poster_path)}
-                    alt={`${movie.title} movie poster on PopScore`}
-                    sizes="(min-width: 1024px) 19vw, 34vw"
-                    className="object-cover"
-                    fallbackMovieId={String(movie.id)}
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/10 to-transparent" />
-                </div>
-                </Link>
-              </div>
-            );
-          })}
-
-          <div className="absolute bottom-2 left-1/2 z-30 w-[86%] -translate-x-1/2 rounded-2xl border border-white/10 bg-black/50 p-2 text-center shadow-2xl shadow-black/50 backdrop-blur md:w-[82%] md:p-3">
-            <p className="text-[11px] font-bold leading-4 text-slate-200 md:text-sm md:leading-5">
-              Join fans rating movies by{" "}
-              <span className="text-yellow-300">genre.</span>
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function WhyPopScore() {
-  return (
-    <section
-      id="why-popscore"
-      className="rounded-[1.25rem] border border-slate-800/80 bg-slate-950/65 p-3 text-center shadow-2xl shadow-black/30 backdrop-blur sm:rounded-[1.75rem] sm:p-5 xl:text-left"
-    >
-      <div className="grid gap-3 sm:gap-5 xl:grid-cols-[320px_minmax(0,1fr)] xl:items-stretch">
-        <div className="flex flex-col items-center justify-center xl:items-start">
-          <p className="max-w-xl text-base font-semibold leading-6 text-white sm:text-lg sm:leading-7 xl:max-w-none">
-            Discover better recommendations, connect with movie fans, and
-            uncover hidden gems based on your personal taste.
-          </p>
-        </div>
-        <div className="grid auto-rows-fr grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
-          {whyPopScoreCards.map((card) => (
-            <article
-              key={card.title}
-              className="flex h-full min-h-[96px] rounded-2xl border border-slate-800/80 bg-white/[0.03] p-3 transition hover:-translate-y-1 hover:border-yellow-400/40 hover:bg-yellow-400/[0.06] sm:min-h-[128px] sm:p-4"
-            >
-              <div className="flex h-full flex-col">
-                <div>
-                  <h3 className="flex min-h-[2.1rem] items-start justify-center text-[13px] font-black leading-snug text-yellow-300 sm:min-h-[2.75rem] sm:text-base xl:justify-start">
-                    {card.title}
-                  </h3>
-                  <p className="mt-1 text-[11px] font-semibold leading-4 text-slate-300 sm:text-xs sm:leading-5">
-                    {card.description}
-                  </p>
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
+import { backdropUrl, getHomepageMovies, getMovieCollection, getMovies, isTmdbConfigured, MOVIE_GENRE_FILTERS, posterUrl } from "@/lib/tmdb";
+import { genreHref } from "@/lib/urls";
 
 export async function generateMetadata({
   searchParams,
@@ -254,60 +65,40 @@ export async function generateMetadata({
   };
 }
 
-export default async function Home({
-  searchParams,
-}: {
-  searchParams: Promise<{ genre?: string; query?: string; collection?: string }>;
+export default async function Home({ searchParams }: {
+  searchParams: Promise<{ genre?: string; query?: string; collection?: string; view?: string }>;
 }) {
-  const params = await searchParams;
+  const [params, requestHeaders, cookieStore] = await Promise.all([searchParams, headers(), cookies()]);
+  const region = resolveMovieRegion(requestHeaders, cookieStore.get(MOVIE_REGION_COOKIE)?.value);
+  const today = new Date().toISOString().slice(0, 10);
   const query = params.query?.trim() ?? "";
-  const activeGenre = MOVIE_GENRE_FILTERS.find(
-    (genre) => genre.id === params.genre
-  );
-  const homeMovieLimit = query || activeGenre ? 160 : 100;
-  const [requestHeaders, cookieStore] = await Promise.all([headers(), cookies()]);
-  const movieRegion = resolveMovieRegion(requestHeaders, cookieStore.get(MOVIE_REGION_COOKIE)?.value);
-  const siteStats = getSiteEngagementTotals();
+  const activeGenre = MOVIE_GENRE_FILTERS.find(genre => genre.id === params.genre);
   const collectionId = params.collection?.trim() ?? "";
+  const view = params.view === "trending" || params.view === "upcoming" ? params.view : undefined;
+  const filtered = Boolean(collectionId || query || activeGenre);
+  const curated = !filtered && !view;
   const collection = collectionId ? await getMovieCollection(collectionId).catch(() => null) : null;
-  const movies = collectionId ? collection?.parts ?? [] : await getMovies(query, homeMovieLimit, activeGenre?.id, movieRegion);
-  const displayMovies = collectionId ? movies : movies.filter(hasMovieArtwork);
-  const hasMissingToken = !isTmdbConfigured();
-  const currentPageParams = new URLSearchParams();
-  if (collectionId) currentPageParams.set("collection", collectionId);
+  const [movies, trending, upcoming] = await Promise.all([
+    collectionId
+      ? collection?.parts ?? []
+      : filtered ? getMovies(query, 160, activeGenre?.id, region).catch(() => []) : [],
+    curated || (!filtered && view === "trending") ? getHomepageMovies("trending", region, today, Boolean(view)) : [],
+    curated || (!filtered && view === "upcoming") ? getHomepageMovies("upcoming", region, today, Boolean(view)) : [],
+  ]);
+  const title = collectionId ? collection?.name ?? "Collection unavailable"
+    : query ? `${activeGenre ? activeGenre.name + " " : ""}Search Results for "${query}"`
+    : activeGenre ? `${activeGenre.name} Movies`
+    : view === "upcoming" ? "Coming Soon" : "Trending Now";
+  const displayMovies = filtered
+    ? movies.filter(movie => collectionId || posterUrl(movie.poster_path) || backdropUrl(movie.backdrop_path, "w500"))
+    : view === "upcoming" ? upcoming : trending;
+  const returnParams = new URLSearchParams();
+  if (query) returnParams.set("query", query);
+  if (activeGenre) returnParams.set("genre", activeGenre.id);
+  if (collectionId) returnParams.set("collection", collectionId);
+  if (view && !filtered) returnParams.set("view", view);
+  const returnTo = returnParams.size ? `/?${returnParams}#trending` : "/";
 
-  if (query) {
-    currentPageParams.set("query", query);
-  }
-
-  if (activeGenre) {
-    currentPageParams.set("genre", activeGenre.id);
-  }
-
-  const currentPagePath = currentPageParams.toString()
-    ? `/?${currentPageParams.toString()}`
-    : "/";
-  const genreFilters = [
-    {
-      id: "all",
-      name: "All",
-      href: query ? `/?query=${encodeURIComponent(query)}` : "/",
-      isActive: !activeGenre,
-    },
-    ...MOVIE_GENRE_FILTERS.map((genre) => ({
-      id: genre.id,
-      name: genre.name,
-      href: query
-        ? `/?query=${encodeURIComponent(query)}&genre=${genre.id}`
-        : genreHref(genre.name),
-      isActive: activeGenre?.id === genre.id,
-    })),
-  ];
-  const sectionTitle = collectionId ? collection?.name ?? "Collection unavailable" : query
-    ? `${activeGenre ? `${activeGenre.name} ` : ""}Search Results for "${query}"`
-    : activeGenre
-      ? `${activeGenre.name} Movies`
-      : "Trending Movies";
   const homeJsonLd = {
     "@context": "https://schema.org",
     "@type": "WebSite",
@@ -333,165 +124,26 @@ export default async function Home({
   };
 
   return (
-    <main className="min-h-screen overflow-hidden bg-black bg-[radial-gradient(circle_at_18%_8%,rgba(250,204,21,0.16),transparent_26%),radial-gradient(circle_at_82%_10%,rgba(59,130,246,0.16),transparent_30%),linear-gradient(180deg,#020617_0%,#020617_34%,#000_64%,#020617_100%)] text-white">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(homeJsonLd) }}
-      />
+    <main className="min-h-screen bg-slate-950 text-white">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(homeJsonLd) }} />
       <ScrollMemory />
-      <div className="pointer-events-none fixed inset-0 opacity-40 [background-image:radial-gradient(rgba(250,204,21,0.28)_1px,transparent_1px)] [background-size:42px_42px]" />
-      <section className="relative mx-auto max-w-[1500px] px-5 py-6 sm:px-8">
+      <div className="home-frame mx-auto max-w-[1500px] px-4 py-5 sm:px-8">
         <SiteHeader />
-
-        <section className="grid gap-8 py-10 lg:grid-cols-[minmax(390px,0.82fr)_minmax(520px,1fr)] lg:items-center lg:gap-12 lg:py-14">
-          <div className="max-w-[680px]">
-            <h1 className={`${heroFont.className} text-5xl font-extrabold leading-[0.94] tracking-[-0.035em] text-white sm:text-6xl xl:text-7xl`}>
-              Rate Movies
-              <br />
-              <span className="relative inline-block text-yellow-400">
-                Differently
-                <span aria-hidden="true" className="absolute -bottom-2 left-0 h-[3px] w-3/4 rounded-full bg-yellow-400" />
-              </span>
-            </h1>
-            <p className="mt-6 max-w-[620px] text-base font-semibold leading-7 text-slate-300 sm:text-lg">
-              Rate movies by genre, discover your next favorite, track your movies,
-              and see what your friends are watching.
-            </p>
-            <div className="mt-8 max-w-[640px]">
-              <MovieSearch key={collectionId || query} genreId={activeGenre?.id} initialQuery={collection?.name ?? query} />
-            </div>
-          </div>
-
-          <HeroVisual movies={displayMovies} stats={siteStats} />
-        </section>
-
-        {!query && !collectionId ? (
-          <>
-            <div className="border-t border-white/10 pt-7">
-              <WhyPopScore />
-            </div>
-
-            <section id="genres" className="mt-8">
-              <HomeGenreFilter filters={genreFilters} />
-              <div
-                aria-label="Filter movies by genre"
-                className="hidden grid-cols-3 gap-2 sm:grid sm:grid-cols-4 sm:gap-3 md:grid-cols-8"
-              >
-                {genreFilters.map((genre) => (
-                  <Link
-                    key={genre.id}
-                    href={genre.href}
-                    className={`inline-flex min-h-9 min-w-0 items-center justify-center rounded-full border px-2 py-1.5 text-center text-xs font-black transition duration-300 hover:-translate-y-0.5 sm:min-h-10 sm:px-3 sm:text-sm md:min-h-11 md:px-4 ${
-                      genre.isActive
-                        ? "border-yellow-400/60 bg-yellow-400/10 text-yellow-300 shadow-inner shadow-black/20"
-                        : "border-slate-700/90 bg-slate-950/80 text-slate-300 hover:border-yellow-400/50 hover:bg-yellow-400/10 hover:text-yellow-200"
-                    }`}
-                  >
-                    {genre.name}
-                  </Link>
-                ))}
-              </div>
-            </section>
-          </>
-        ) : null}
-
-        {hasMissingToken ? (
-          <div className="mt-8 rounded-2xl border border-yellow-500/40 bg-yellow-400/10 p-5 text-yellow-100">
-            Add `TMDB_API_TOKEN` to your environment to load live movie data.
-          </div>
-        ) : null}
-
-        <section id="trending" className="mt-10">
-          <div className="mb-6">
-            <h2 className="text-3xl font-black text-white sm:text-4xl">
-              {sectionTitle}
-            </h2>
-            {collection ? <p className="mt-2 text-sm text-slate-400">{displayMovies.length} movies · Release order</p> : null}
-          </div>
-
-          {displayMovies.length > 0 ? (
-            <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-4 xl:grid-cols-4 2xl:grid-cols-5">
-              {displayMovies.map((movie) => {
-                const poster = movieArtworkUrl(movie);
-                const releaseDate = movie.release_date
-                  ? formatReleaseMonthYear(movie.release_date)
-                  : "";
-                const genreLabels = genreLabelsForMovie(movie);
-                const detailsHref = collectionId ? `${seoMovieHref(movie)}?returnTo=${encodeURIComponent(currentPagePath + "#trending")}` : seoMovieHref(movie);
-                const rateHref = `/rate?movie=${
-                  movie.id
-                }&returnTo=${encodeURIComponent(currentPagePath)}&from=home`;
-
-                return (
-                  <article
-                    key={movie.id}
-                    className="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-950/85 shadow-xl shadow-black/30 transition duration-300 hover:-translate-y-1 hover:border-yellow-400/50 hover:shadow-yellow-400/10 sm:rounded-[1.5rem]"
-                  >
-                    <div className="relative">
-                      <Link data-remember-scroll href={detailsHref} className="block">
-                        <div className="relative aspect-[2/3] overflow-hidden bg-slate-950">
-                          <MoviePosterImage
-                            src={poster}
-                            alt={`${movie.title} movie poster`}
-                            sizes="(min-width: 1536px) 20vw, (min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 768px) 50vw, 50vw"
-                            className="object-contain"
-                            fallbackMovieId={String(movie.id)}
-                          />
-                          <div className="absolute left-2 top-2 sm:left-4 sm:top-4">
-                            <PopScoreDisplay
-                              movieId={String(movie.id)}
-                              variant="posterBadge"
-                              className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-yellow-400 bg-black/75 text-center text-[15px] font-black text-white shadow-lg shadow-yellow-400/20 sm:h-14 sm:w-14 sm:text-xl lg:h-11 lg:w-11 lg:text-base"
-                            />
-                          </div>
-                        </div>
-                      </Link>
-                      <AddToWatchlistButton
-                        movie={{
-                          genre: genreLabels[0],
-                          genreNames: genreLabels,
-                          movieId: String(movie.id),
-                          movieTitle: movie.title,
-                          posterPath: movie.poster_path,
-                          releaseDate: movie.release_date,
-                        }}
-                        variant="poster"
-                      />
-                    </div>
-
-                    <div className="flex flex-1 flex-col space-y-2 p-3 sm:space-y-2.5 sm:p-4 lg:p-3">
-                      <p className="text-xs font-bold text-slate-300 sm:text-sm lg:text-xs">
-                        {releaseDate || "TBA"}
-                      </p>
-                      <div className="grid gap-2 sm:gap-3">
-                        <Link
-                          data-remember-scroll
-                          href={rateHref}
-                          className="rounded-xl border border-yellow-400/15 bg-yellow-400/10 px-2 py-1.5 transition hover:border-yellow-400/50 hover:bg-yellow-400/15"
-                          aria-label={`Rate ${movie.title}`}
-                        >
-                          <PopScoreDisplay
-                            movieId={String(movie.id)}
-                            variant="card"
-                            showNumericScore={false}
-                            compactOnDesktop
-                          />
-                        </Link>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-slate-800 bg-slate-950/90 p-8 text-slate-300">
-              {collectionId ? (collection ? "This collection has no movies listed yet." : "This collection could not be loaded. Please search again or try later.") : query
-                ? `No movies found for "${query}".`
-                : "No movies are available right now."}
-            </div>
-          )}
-        </section>
-      </section>
+        <HomeDiscovery
+          activeGenreId={activeGenre?.id}
+          collectionId={collectionId}
+          collectionName={collection?.name}
+          curated={curated}
+          initialQuery={query}
+          missingToken={!isTmdbConfigured()}
+          movies={displayMovies}
+          returnTo={returnTo}
+          title={title}
+          today={today}
+          trending={curated ? trending : []}
+          upcoming={curated ? upcoming : []}
+        />
+      </div>
     </main>
   );
 }

@@ -1091,3 +1091,35 @@ export async function getStreamingSubscriptionIds(movieId: number, region: strin
   if (!result) return []; // Removed movies have no verified subscription availability.
   return (result.results?.[region]?.flatrate ?? []).map(provider => provider.provider_id);
 }
+
+export async function getHomepageMovies(
+  shelf: "trending" | "upcoming",
+  region: string,
+  today: string,
+  expanded: boolean
+) {
+  const params = new URLSearchParams({ language: "en-US", include_adult: "false" });
+  if (shelf === "upcoming") {
+    const end = new Date(today + "T00:00:00Z");
+    end.setUTCDate(end.getUTCDate() + 120);
+    params.set("sort_by", "popularity.desc");
+    params.set("release_date.gte", today);
+    params.set("release_date.lte", end.toISOString().slice(0, 10));
+    params.set("with_release_type", "2|3");
+    if (region) params.set("region", region);
+  }
+
+  const path = shelf === "upcoming" ? "/discover/movie" : "/trending/movie/week";
+  const pages = await Promise.all(Array.from({ length: expanded ? 3 : 1 }, (_, index) => {
+    const pageParams = new URLSearchParams(params);
+    pageParams.set("page", String(index + 1));
+    return tmdbFetch<TmdbListResponse>(`${path}?${pageParams}`, {
+      signal: AbortSignal.timeout(8000),
+    }).catch(() => null);
+  }));
+  return uniqueMovies(pages.flatMap(page => page?.results ?? []))
+    .filter(movie => !movie.adult && movieHasBrowseArtwork(movie) && movie.release_date &&
+      (shelf === "upcoming"
+        ? movie.release_date > today && movie.release_date <= (params.get("release_date.lte") ?? "")
+        : movie.release_date <= today));
+}

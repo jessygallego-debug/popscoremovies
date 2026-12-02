@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { GENRE_RATING_CONFIGS } from "@/lib/genre-rating-config";
 import { getMovieRatingGenreConsensus } from "@/lib/rating-genre-consensus";
 import {
@@ -45,6 +46,17 @@ export default async function RatePage({
     params.movie ? getMovie(params.movie) : null,
     params.movie ? getMovieRatingGenreConsensus(params.movie) : null,
   ]);
+  if (movie?.release_date && movie.release_date > new Date().toISOString().slice(0, 10)) {
+    return (
+      <main className="min-h-screen bg-slate-950 px-5 py-14 text-white">
+        <section className="mx-auto max-w-xl">
+          <h1 className="text-3xl font-extrabold">{movie.title} is coming soon</h1>
+          <p className="mt-3 text-slate-300">You can rate this movie after its release.</p>
+          <Link href={getSafeReturnPath(params.returnTo)} className="mt-5 inline-block font-bold text-yellow-300">Back to movies</Link>
+        </section>
+      </main>
+    );
+  }
   const automaticDecision = movie
     ? resolveAutomaticRatingGenre({
         movieId: String(movie.id),

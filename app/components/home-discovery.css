@@ -1,0 +1,35 @@
+html:has(.home-discovery) {
+  scroll-behavior: smooth;
+}
+
+.home-scroll {
+  scrollbar-width: none;
+}
+
+.home-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.home-discovery :is(a, button, summary, [tabindex="0"]):focus-visible {
+  outline: 2px solid #facc15;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.home-discovery) {
+    scroll-behavior: auto;
+  }
+}
+
+@media (768px <= width < 1100px) {
+  .home-frame > header {
+    flex-wrap: wrap;
+    row-gap: 0.75rem;
+  }
+
+  .home-frame > header > nav {
+    order: 1;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+}

@@ -13,11 +13,12 @@ type MovieSuggestion = {
 
 type MovieSearchProps = {
   compact?: boolean;
+  simple?: boolean;
   genreId?: string;
   initialQuery: string;
 };
 
-export default function MovieSearch({ compact = false, genreId, initialQuery }: MovieSearchProps) {
+export default function MovieSearch({ compact = false, simple = false, genreId, initialQuery }: MovieSearchProps) {
   const [query, setQuery] = useState(initialQuery);
   const [suggestions, setSuggestions] = useState<MovieSuggestion[]>([]);
   const [collections, setCollections] = useState<Array<{ id: number; name: string }>>([]);
@@ -90,6 +91,11 @@ export default function MovieSearch({ compact = false, genreId, initialQuery }: 
       {genreId ? <input type="hidden" name="genre" value={genreId} /> : null}
 
       <div className="relative w-full">
+        {simple && <button type="submit" aria-label="Search" className="absolute inset-y-0 left-0 flex w-11 items-center justify-center rounded-l-xl text-slate-300 hover:text-yellow-400">
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" />
+          </svg>
+        </button>}
         <input
           type="text"
           inputMode="search"
@@ -100,7 +106,7 @@ export default function MovieSearch({ compact = false, genreId, initialQuery }: 
           onFocus={() => setIsFocused(true)}
           placeholder="Search for a movie..."
           aria-label="Search movies and collections"
-          className={`${compact ? "!min-h-11 !rounded-full !text-sm" : ""} min-h-12 w-full rounded-2xl border border-slate-700/90 bg-slate-950/80 px-4 pr-12 text-sm font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_18px_45px_rgba(0,0,0,0.35)] outline-none backdrop-blur transition placeholder:text-slate-500 focus:border-yellow-400/80 focus:bg-slate-950 focus:shadow-yellow-400/15 sm:min-h-16 sm:px-5 sm:pr-12 sm:text-base`}
+          className={simple ? "min-h-12 w-full rounded-xl border border-white/20 bg-white/5 pl-11 pr-12 text-sm text-white placeholder:text-slate-400 focus:border-yellow-400 focus:outline-2 focus:outline-yellow-400" : `${compact ? "!min-h-11 !rounded-full !text-sm" : ""} min-h-12 w-full rounded-2xl border border-slate-700/90 bg-slate-950/80 px-4 pr-12 text-sm font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_18px_45px_rgba(0,0,0,0.35)] outline-none backdrop-blur transition placeholder:text-slate-500 focus:border-yellow-400/80 focus:bg-slate-950 focus:shadow-yellow-400/15 sm:min-h-16 sm:px-5 sm:pr-12 sm:text-base`}
         />
 
         {hasQuery ? (
@@ -153,7 +159,7 @@ export default function MovieSearch({ compact = false, genreId, initialQuery }: 
         ) : null}
       </div>
 
-      {!compact ? <button
+      {!compact && !simple ? <button
         type="submit"
         className="min-h-12 rounded-2xl bg-yellow-400 px-7 text-sm font-black text-black shadow-[0_16px_34px_rgba(250,204,21,0.25)] transition hover:bg-yellow-300 hover:shadow-yellow-400/40 active:scale-[0.98] sm:min-h-16 sm:px-9 sm:text-base"
       >
