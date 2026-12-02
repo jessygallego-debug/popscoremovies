@@ -288,7 +288,7 @@ export default function RateClient({
   };
 
   return (
-    <main className="min-h-screen bg-[radial-gradient(circle_at_top,#1e293b_0%,#050505_42%,#000_100%)] px-5 py-8 text-white sm:px-8 sm:py-12">
+    <main className="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8 sm:py-12">
       <section className="relative mx-auto max-w-6xl rounded-3xl border border-white/10 bg-black/60 p-5 shadow-2xl shadow-yellow-400/10 backdrop-blur sm:p-8">
         <Link
           href={completedExitHref}
@@ -440,7 +440,7 @@ export default function RateClient({
                         className={`flex min-h-20 flex-col items-center rounded-xl border p-1.5 text-center transition sm:min-h-32 sm:p-3 ${
                           isSelected
                             ? "border-yellow-300 bg-yellow-400/15 text-yellow-300 shadow-[0_0_34px_rgba(250,204,21,0.35)]"
-                            : "border-white/10 bg-gradient-to-b from-white/10 to-white/[0.03] text-gray-200 hover:border-yellow-400/60 hover:bg-yellow-400/10"
+                            : "border-white/10 bg-white/5 text-slate-200 hover:border-yellow-400/60 hover:bg-yellow-400/10"
                         }`}
                       >
                         <span className="flex h-10 w-full items-center justify-center sm:h-20">

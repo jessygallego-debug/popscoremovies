@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function MonthlyWatchlistAdminPage() {
   return (
-    <main className="min-h-screen bg-black bg-[radial-gradient(circle_at_top_left,rgba(250,204,21,0.12),transparent_34%),linear-gradient(180deg,#020617_0%,#000_50%,#020617_100%)] px-5 py-8 text-white sm:px-8 sm:py-12">
+    <main className="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8 sm:py-12">
       <section className="mx-auto max-w-6xl">
         <div className="flex items-start justify-between gap-4">
           <BrandHomeLink />

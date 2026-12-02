@@ -6,7 +6,7 @@ function CommunityLoading() {
   return (
     <main
       aria-live="polite"
-      className="min-h-screen bg-black px-5 py-8 text-white sm:px-8"
+      className="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8"
       role="status"
     >
       <span className="sr-only">Loading the PopScore community...</span>

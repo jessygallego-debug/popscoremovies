@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function NowStreamingPage() {
   return (
-    <main className="min-h-screen bg-slate-950 px-5 py-6 text-white sm:px-8">
+    <main className="min-h-screen bg-background px-5 py-6 text-foreground sm:px-8">
       <div className="mx-auto max-w-[1500px]">
         <Link href="/#trending" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-yellow-300 hover:text-yellow-200">
           <span aria-hidden="true">←</span> Back to PopScore Movies

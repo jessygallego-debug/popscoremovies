@@ -14,7 +14,7 @@ export default async function YearlyRecapUnsubscribePage({
 }) {
   const { token = "" } = await searchParams;
   return (
-    <main className="min-h-screen bg-black px-5 py-8 text-white sm:px-8 sm:py-12">
+    <main className="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8 sm:py-12">
       <section className="mx-auto max-w-xl">
         <BrandHomeLink />
         <YearlyRecapUnsubscribe token={token} />

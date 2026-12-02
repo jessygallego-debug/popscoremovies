@@ -46,7 +46,7 @@ export default async function ProfilePage({
   const { username } = await params;
 
   return (
-    <main className="min-h-screen bg-[#081020] bg-[radial-gradient(circle_at_top_left,rgba(250,204,21,0.08),transparent_30%),radial-gradient(circle_at_75%_20%,rgba(59,130,246,0.08),transparent_34%),linear-gradient(180deg,#081020_0%,#060c18_55%,#081020_100%)] px-3 py-4 text-white sm:px-6 lg:px-8">
+    <main className="min-h-screen bg-background px-3 py-4 text-foreground sm:px-6 lg:px-8">
       <section className="mx-auto max-w-[1800px]">
         <SiteHeader showSearch />
         <div className="mt-4 sm:mt-6">

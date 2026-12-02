@@ -2914,8 +2914,7 @@ export default function CommunityClient({
   }, [feedActivityInputs, feedActivityRefreshKey]);
 
   return (
-    <main className="min-h-screen overflow-hidden bg-black bg-[radial-gradient(circle_at_18%_8%,rgba(250,204,21,0.14),transparent_26%),radial-gradient(circle_at_82%_10%,rgba(59,130,246,0.14),transparent_30%),linear-gradient(180deg,#020617_0%,#020617_38%,#000_74%,#020617_100%)] text-white">
-      <div className="pointer-events-none fixed inset-0 opacity-35 [background-image:radial-gradient(rgba(250,204,21,0.24)_1px,transparent_1px)] [background-size:42px_42px]" />
+    <main className="min-h-screen bg-background overflow-hidden text-foreground">
       <section className="relative mx-auto max-w-[1500px] px-5 py-6 sm:px-8">
         <SiteHeader />
 

@@ -105,7 +105,7 @@ export default async function GenrePage({
   const movies = await getMovies("", 80, genre.id, region);
 
   return (
-    <main className="min-h-screen bg-black bg-[radial-gradient(circle_at_top_left,rgba(250,204,21,0.12),transparent_34%),linear-gradient(180deg,#020617_0%,#000_58%,#020617_100%)] text-white">
+    <main className="min-h-screen bg-background text-foreground">
       <section className="mx-auto max-w-[1500px] px-5 py-6 sm:px-8">
         <SiteHeader />
 

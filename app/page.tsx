@@ -136,7 +136,7 @@ export default async function Home({ searchParams }: {
   };
 
   return (
-    <main className="min-h-screen bg-slate-950 text-white">
+    <main className="min-h-screen bg-background text-foreground">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(homeJsonLd) }} />
       <ScrollMemory />
       <div className="home-frame mx-auto max-w-[1500px] px-4 py-5 sm:px-8">

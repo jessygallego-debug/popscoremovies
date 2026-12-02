@@ -297,7 +297,7 @@ export async function MovieDetailPage({
 
   if (!movie) {
     return (
-      <main className="min-h-screen bg-black px-5 py-8 text-white sm:px-8 sm:py-12">
+      <main className="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8 sm:py-12">
         <section className="mx-auto max-w-4xl">
           <div className="flex flex-wrap items-start justify-between gap-4 pr-14">
             <BrandHomeLink />
@@ -359,7 +359,7 @@ export async function MovieDetailPage({
   });
 
   return (
-    <main className="min-h-screen bg-black text-white">
+    <main className="min-h-screen bg-background text-foreground">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
@@ -377,7 +377,7 @@ export async function MovieDetailPage({
           />
         ) : null}
 
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-black/40" />
+        <div className="absolute inset-0 bg-gradient-to-t from-background via-background/80 to-background/40" />
 
         <div className="relative mx-auto max-w-6xl">
           <Link

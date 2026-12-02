@@ -48,7 +48,7 @@ export default async function RatePage({
   ]);
   if (movie?.release_date && movie.release_date > new Date().toISOString().slice(0, 10)) {
     return (
-      <main className="min-h-screen bg-slate-950 px-5 py-14 text-white">
+      <main className="min-h-screen bg-background px-5 py-14 text-foreground">
         <section className="mx-auto max-w-xl">
           <h1 className="text-3xl font-extrabold">{movie.title} is coming soon</h1>
           <p className="mt-3 text-slate-300">You can rate this movie after its release.</p>
