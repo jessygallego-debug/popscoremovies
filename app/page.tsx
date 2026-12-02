@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { cookies, headers } from "next/headers";
+import EmojiIcon from "@/app/components/emoji-icon";
 import SiteHeader from "@/app/components/site-header";
 import ScrollMemory from "@/app/components/scroll-memory";
 import HomeDiscovery from "@/app/components/home-discovery";
@@ -9,6 +11,25 @@ import { SITE_DESCRIPTION, SITE_ICON_ALT, SITE_ICON_PATH, SITE_KEYWORDS, SITE_NA
 import { absoluteUrl } from "@/lib/site-url";
 import { backdropUrl, getHomepageMovies, getMovieCollection, getMovies, isTmdbConfigured, MOVIE_GENRE_FILTERS, posterUrl } from "@/lib/tmdb";
 import { genreHref } from "@/lib/urls";
+import { getSiteEngagementTotals } from "@/lib/site-stats";
+
+async function HomepageTotals() {
+  const { totalMoviesRated, totalRatings } = await getSiteEngagementTotals();
+  if (!totalMoviesRated && !totalRatings) return null;
+
+  return (
+    <ul aria-label="PopScore community totals" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-300 lg:justify-end">
+      <li className="inline-flex items-center gap-1.5">
+        <EmojiIcon emoji="🎬" size={16} />
+        <span><strong className="font-black tabular-nums text-yellow-300">{totalMoviesRated.toLocaleString("en-US")}</strong> movies rated</span>
+      </li>
+      <li className="inline-flex items-center gap-1.5">
+        <EmojiIcon emoji="🍿" size={16} />
+        <span><strong className="font-black tabular-nums text-yellow-300">{totalRatings.toLocaleString("en-US")}</strong> total ratings</span>
+      </li>
+    </ul>
+  );
+}
 
 export async function generateMetadata({
   searchParams,
@@ -146,6 +167,7 @@ export default async function Home({ searchParams }: {
           collectionId={collectionId}
           collectionName={collection?.name}
           curated={curated}
+          totals={curated ? <Suspense fallback={null}><HomepageTotals /></Suspense> : undefined}
           initialQuery={query}
           missingToken={!isTmdbConfigured()}
           movies={displayMovies}

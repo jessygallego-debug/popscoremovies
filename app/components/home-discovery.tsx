@@ -24,7 +24,7 @@ const features = [
 
 const outline = "inline-flex min-h-11 items-center justify-center rounded-full border border-white/20 px-5 text-sm font-bold hover:border-yellow-400 hover:text-yellow-300";
 
-function GenreNavigation({ active, query, search, topRated }: { active?: string; query: string; search?: ReactNode; topRated: boolean }) {
+function GenreNavigation({ active, query, search, topRated, totals }: { active?: string; query: string; search?: ReactNode; topRated: boolean; totals?: ReactNode }) {
   const [open, setOpen] = useState(false);
   function pill(name: string, id?: string) {
     const selected = id === active;
@@ -42,12 +42,13 @@ function GenreNavigation({ active, query, search, topRated }: { active?: string;
 
   return (
     <nav aria-label="Filter movies by genre" className={search ? "mb-6 lg:mb-4" : "mb-6"}>
-      <div className={search ? "lg:grid lg:grid-cols-[1fr_minmax(0,36rem)_1fr] lg:items-center" : undefined}>
+      <div className={search ? "lg:grid lg:grid-cols-[1fr_minmax(0,36rem)_1fr] lg:items-center" : "lg:flex lg:items-center lg:justify-between"}>
         {search && <div className="mx-auto max-w-xl py-5 sm:py-6 lg:col-start-2 lg:row-start-1 lg:w-full lg:py-0">{search}</div>}
         <button type="button" aria-expanded={open} aria-controls="home-all-genres" onClick={() => setOpen(!open)}
           className="min-h-11 rounded-full border border-white/15 px-3 text-sm font-bold text-slate-200 hover:border-yellow-400 hover:text-yellow-300 lg:col-start-1 lg:row-start-1 lg:justify-self-start">
           All Genres <span aria-hidden="true">{open ? "−" : "+"}</span>
         </button>
+        {totals && <div className="mt-3 empty:hidden lg:col-start-3 lg:row-start-1 lg:ml-3 lg:mt-0">{totals}</div>}
       </div>
       <div id="home-all-genres" hidden={!open} className="mt-3">
         <div className="flex flex-wrap gap-2">
@@ -59,7 +60,7 @@ function GenreNavigation({ active, query, search, topRated }: { active?: string;
   );
 }
 
-export default function HomeDiscovery({ activeGenreId, collectionId, collectionName, curated, initialQuery, missingToken, movies, returnTo, title, today, topRated = false, rankingUnavailable = false, rankedScores, trending, upcoming }: {
+export default function HomeDiscovery({ activeGenreId, collectionId, collectionName, curated, initialQuery, missingToken, movies, returnTo, title, today, topRated = false, rankingUnavailable = false, rankedScores, trending, upcoming, totals }: {
   activeGenreId?: string;
   collectionId: string;
   collectionName?: string;
@@ -75,6 +76,7 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
   rankedScores?: Record<string, HomeScore>;
   trending: MovieSummary[];
   upcoming: MovieSummary[];
+  totals?: ReactNode;
 }) {
   const { user, isLoading } = usePopFile();
   const userId = user?.id;
@@ -131,7 +133,7 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
       </section>}
 
       <div id="trending" className={searchWithGenres ? "scroll-mt-4 lg:pt-4" : "scroll-mt-4"}>
-        {!collectionId && <GenreNavigation key={activeGenreId ?? "all"} active={activeGenreId} query={initialQuery} search={searchWithGenres ? search : undefined} topRated={topRated} />}
+        {!collectionId && <GenreNavigation key={activeGenreId ?? "all"} active={activeGenreId} query={initialQuery} search={searchWithGenres ? search : undefined} topRated={topRated} totals={totals} />}
         {missingToken && !topRated && <p className="mb-5 text-sm text-slate-300">Live movie data is currently unavailable.</p>}
         {curated ? (
           <div className="space-y-8 pb-8 sm:space-y-10">
