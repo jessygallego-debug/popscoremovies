@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import localFont from "next/font/local";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import HomeMovieCard from "@/app/components/home-movie-card";
 import { HomeShelf } from "@/app/components/home-shelf";
 import { HomeExtras } from "@/app/components/home-extras";
@@ -24,7 +24,7 @@ const features = [
 
 const outline = "inline-flex min-h-11 items-center justify-center rounded-full border border-white/20 px-5 text-sm font-bold hover:border-yellow-400 hover:text-yellow-300";
 
-function GenreNavigation({ active, query }: { active?: string; query: string }) {
+function GenreNavigation({ active, query, search }: { active?: string; query: string; search?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const base = query ? `/?query=${encodeURIComponent(query)}` : "/";
   function pill(name: string, id?: string) {
@@ -38,11 +38,14 @@ function GenreNavigation({ active, query }: { active?: string; query: string }) 
   }
 
   return (
-    <nav aria-label="Filter movies by genre" className="mb-6">
-      <button type="button" aria-expanded={open} aria-controls="home-all-genres" onClick={() => setOpen(!open)}
-        className="min-h-11 rounded-full border border-white/15 px-3 text-sm font-bold text-slate-200 hover:border-yellow-400 hover:text-yellow-300">
-        All Genres <span aria-hidden="true">{open ? "−" : "+"}</span>
-      </button>
+    <nav aria-label="Filter movies by genre" className={search ? "mb-6 lg:mb-4" : "mb-6"}>
+      <div className={search ? "lg:grid lg:grid-cols-[1fr_minmax(0,36rem)_1fr] lg:items-center" : undefined}>
+        {search && <div className="mx-auto max-w-xl py-5 sm:py-6 lg:col-start-2 lg:row-start-1 lg:w-full lg:py-0">{search}</div>}
+        <button type="button" aria-expanded={open} aria-controls="home-all-genres" onClick={() => setOpen(!open)}
+          className="min-h-11 rounded-full border border-white/15 px-3 text-sm font-bold text-slate-200 hover:border-yellow-400 hover:text-yellow-300 lg:col-start-1 lg:row-start-1 lg:justify-self-start">
+          All Genres <span aria-hidden="true">{open ? "−" : "+"}</span>
+        </button>
+      </div>
       <div id="home-all-genres" hidden={!open} className="mt-3">
         <div className="flex flex-wrap gap-2">
           {pill("All Movies")}
@@ -89,6 +92,7 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
   const scores = useHomeScores(curated ? visibleTrending : movies.filter(movie => movie.release_date && movie.release_date <= today));
   const ratedIds = ratingHistory?.userId === userId ? ratingHistory?.ids : undefined;
   const showMarketing = curated && !isLoading && !user;
+  const searchWithGenres = !showMarketing && !collectionId;
   const search = <MovieSearch key={collectionId || initialQuery} simple genreId={activeGenreId} initialQuery={collectionName ?? initialQuery} />;
 
   function card(movie: MovieSummary, score = scores[String(movie.id)], comingSoon = false) {
@@ -98,7 +102,7 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
 
   return (
     <div className="home-discovery">
-      <section className={showMarketing ? "mx-auto max-w-4xl py-8 text-center sm:py-11" : "mx-auto max-w-xl py-5 sm:py-6"}>
+      <section className={showMarketing ? "mx-auto max-w-4xl py-8 text-center sm:py-11" : searchWithGenres ? "sr-only" : "mx-auto max-w-xl py-5 sm:py-6"}>
         <h1 className={showMarketing ? `${heroFont.className} text-[clamp(2.1rem,6.1vw,4.8rem)] leading-[1.05] tracking-[-.05em]` : "sr-only"}>
           Rate Movies <span className="text-yellow-400">Differently.</span>
         </h1>
@@ -109,7 +113,7 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
             <a href="#trending" className={outline}>Explore Movies</a>
           </div>
         </>}
-        <div className={showMarketing ? "mx-auto mt-5 max-w-xl text-left" : ""}>{search}</div>
+        {!searchWithGenres && <div className={showMarketing ? "mx-auto mt-5 max-w-xl text-left" : ""}>{search}</div>}
       </section>
 
       {showMarketing && <section id="why-popscore" aria-label="Explore PopScore" className="mb-6 grid gap-1 border-y border-white/10 py-2 sm:grid-cols-3 sm:gap-4">
@@ -119,8 +123,8 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
         </Link>)}
       </section>}
 
-      <div id="trending" className="scroll-mt-4">
-        {!collectionId && <GenreNavigation key={activeGenreId ?? "all"} active={activeGenreId} query={initialQuery} />}
+      <div id="trending" className={searchWithGenres ? "scroll-mt-4 lg:pt-4" : "scroll-mt-4"}>
+        {!collectionId && <GenreNavigation key={activeGenreId ?? "all"} active={activeGenreId} query={initialQuery} search={searchWithGenres ? search : undefined} />}
         {missingToken && <p className="mb-5 text-sm text-slate-300">Live movie data is currently unavailable.</p>}
         {curated ? (
           <div className="space-y-8 pb-8 sm:space-y-10">
