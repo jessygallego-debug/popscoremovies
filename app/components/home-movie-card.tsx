@@ -43,7 +43,7 @@ export default function HomeMovieCard({ movie, score, rated, signedIn, today, co
           <MoviePosterImage src={posterUrl(movie.poster_path) ?? backdropUrl(movie.backdrop_path, "w500")} alt="" sizes="(min-width: 1280px) 16vw, (min-width: 1024px) 19vw, (min-width: 640px) 26vw, 42vw" fallbackMovieId={String(movie.id)} />
           {score && <span aria-label={`PopScore ${score.score}%`} className="absolute left-2 top-2 rounded-full bg-black/85 px-2 py-1 text-xs font-extrabold text-yellow-300">{score.score}%</span>}
         </Link>
-        <AddToWatchlistButton variant="poster" movie={{ movieId: String(movie.id), movieTitle: movie.title, posterPath: movie.poster_path, releaseDate: movie.release_date, genre: genres[0], genreNames: genres }} />
+        <AddToWatchlistButton variant="poster" className="right-3 top-2 sm:right-4" movie={{ movieId: String(movie.id), movieTitle: movie.title, posterPath: movie.poster_path, releaseDate: movie.release_date, genre: genres[0], genreNames: genres }} />
       </div>
       <h3 className="mt-2 truncate text-sm font-bold sm:text-base" title={movie.title}>
         <Link data-remember-scroll prefetch={false} href={details} className="hover:text-yellow-300">{movie.title}</Link>

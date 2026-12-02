@@ -56,7 +56,7 @@ export default function AddToWatchlistButton({ movie, className, variant = "text
         disabled={!isLoaded || hasLoadError || isSaving}
         onClick={(event) => { event.preventDefault(); event.stopPropagation(); void toggle(); }}
         className={variant === "poster"
-          ? `absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border shadow-lg transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300 disabled:cursor-wait disabled:opacity-60 sm:right-4 sm:top-4 ${isOnWatchlist ? "border-yellow-400 bg-yellow-400 text-black hover:bg-yellow-300" : "border-white/20 bg-black/60 text-white hover:bg-black/80"}`
+          ? `absolute z-20 flex h-9 w-9 items-center justify-center rounded-full border shadow-lg transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300 disabled:cursor-wait disabled:opacity-60 ${className ?? "right-3 top-3 sm:right-4 sm:top-4"} ${isOnWatchlist ? "border-yellow-400 bg-yellow-400 text-black hover:bg-yellow-300" : "border-white/20 bg-black/60 text-white hover:bg-black/80"}`
           : `${className ?? "inline-flex min-h-12 items-center justify-center rounded-lg border border-yellow-400/50 bg-black/40 px-6 font-bold text-yellow-300"} disabled:opacity-60`}
       >
         {variant === "poster" ? (
