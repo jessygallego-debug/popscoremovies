@@ -75,7 +75,7 @@ function StreamingShelf({ today, onMovies, renderMovie }: {
     {ready && loading && <div aria-label="Loading Now Streaming" role="status" className="flex gap-4 overflow-hidden">
       {Array.from({ length: 6 }, (_, index) => <div key={index} className="aspect-[2/3] w-[42%] shrink-0 rounded-xl bg-white/5 motion-safe:animate-pulse sm:w-[26%] lg:w-[16%]" />)}
     </div>}
-    <HomeShelf id="streaming-movies" title="Now Streaming" description="Find your next movie night pick." href="/streaming" movies={visible} renderMovie={movie => renderMovie(movie, scores[movie.id])} />
+    <HomeShelf id="streaming-movies" title="Now Streaming" description="Find your next movie night pick." href="/now-streaming" movies={visible} renderMovie={movie => renderMovie(movie, scores[movie.id])} />
   </div>;
 }
 
