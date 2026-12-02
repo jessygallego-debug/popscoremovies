@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import AddToWatchlistButton from "@/app/components/add-to-watchlist-button";
 import MoviePosterImage from "@/app/components/movie-poster-image";
@@ -26,13 +27,14 @@ export default function HomeMovieCard({ movie, score, rated, signedIn, today, co
   comingSoon?: boolean;
   returnTo: string;
 }) {
-  const title = score ? getPopScoreTitle(score.score).label : null;
+  const scorePresentation = score ? getPopScoreTitle(score.score) : null;
+  const ratingCount = score ? `${score.count.toLocaleString()} ${score.count === 1 ? "rating" : "ratings"}` : null;
   const upcoming = comingSoon || !movie.release_date || movie.release_date > today;
   const release = upcoming ? formatReleaseDate(movie.release_date) : movie.release_date.slice(0, 4);
   const genres = (movie.genre_ids ?? []).map(id => genreLabels.get(id)).filter((label): label is string => Boolean(label)).slice(0, 3);
   const details = movieHref(movie) + (returnTo.includes("collection=") ? `?returnTo=${encodeURIComponent(returnTo)}` : "");
   const rating = `/rate?movie=${movie.id}&from=home&returnTo=${encodeURIComponent(returnTo)}`;
-  const action = rated ? "Your Rating" : score === null ? "Be the first to rate" : "Rate Movie";
+  const action = rated ? "Edit rating" : score === null ? "Be the first to rate" : "Rate Movie";
 
   return (
     <article className="group min-w-0 snap-start">
@@ -46,12 +48,17 @@ export default function HomeMovieCard({ movie, score, rated, signedIn, today, co
       <h3 className="mt-2 truncate text-sm font-bold sm:text-base" title={movie.title}>
         <Link data-remember-scroll prefetch={false} href={details} className="hover:text-yellow-300">{movie.title}</Link>
       </h3>
-      <p className="mt-0.5 min-h-4 text-xs text-slate-300">{release}{title && ` · ${title}`}</p>
+      <p className="mt-0.5 min-h-4 text-xs text-slate-300">{release}{scorePresentation && ` · ${scorePresentation.label}`}</p>
       {!upcoming && <Link data-remember-scroll prefetch={false}
         href={signedIn ? rating : `/profile/edit?mode=signin&returnTo=${encodeURIComponent(rating)}`}
-        aria-label={`${action}: ${movie.title}`}
-        className="mt-1 inline-flex min-h-10 max-w-full items-center rounded-full border border-white/15 px-2.5 text-xs font-bold text-slate-100 hover:border-yellow-400 hover:text-yellow-300">
-        {action}
+        aria-label={`${action}: ${movie.title}${rated && ratingCount ? `, ${ratingCount}` : ""}`}
+        className={`mt-1 inline-flex min-h-10 max-w-full items-center text-xs font-bold hover:text-yellow-300 ${rated ? "gap-2 rounded-md text-slate-300" : "rounded-full border border-white/15 px-2.5 text-slate-100 hover:border-yellow-400"}`}>
+        {rated && scorePresentation && ratingCount ? (
+          <>
+            <Image src={scorePresentation.iconSrc} alt="" width={24} height={24} className="shrink-0 object-contain" />
+            <span>{ratingCount}</span>
+          </>
+        ) : action}
       </Link>}
     </article>
   );
