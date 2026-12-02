@@ -86,10 +86,11 @@ export default function StreamingBrowser() {
     setSearchLimited(false);
     setAvailabilityIncomplete(false);
     setError("");
-    if (!ready || providerCountry !== country || !serviceKey) { setLoading(false); return; }
+    if (!ready || providerCountry !== country || (query && !serviceKey)) { setLoading(false); return; }
     const controller = new AbortController();
     setLoading(true);
     const params = new URLSearchParams({ country, services: serviceKey, genre, query, page: String(page) });
+    if (!query) params.set("mode", "featured");
     fetch(`/api/streaming?${params}`, { signal: controller.signal })
       .then(async response => {
         const data = await response.json();
@@ -137,7 +138,7 @@ export default function StreamingBrowser() {
       <p className="mt-3 text-xs text-slate-400">Your country and services are saved in this browser.</p>
       <fieldset className="mt-6">
         <legend className="text-xl font-bold">Choose Your Streaming Services</legend>
-        <p className="mt-2 text-sm text-slate-300">Select one or more. Movies included with any selected subscription will appear below.</p>
+        <p className="mt-2 text-sm text-slate-300">Choose services to narrow your picks to the subscriptions you have.</p>
         {providerError ? <p role="alert" className="mt-4 text-amber-300">{providerError}</p> : providerCountry !== country ? <p role="status" className="mt-4 text-slate-300">Loading services…</p> : <>
           <details className="relative mt-4 max-w-xl" onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}>
             <summary className="cursor-pointer rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 font-bold text-yellow-300">
@@ -173,10 +174,10 @@ export default function StreamingBrowser() {
         </form>
     </div>
     <div className="mt-8" aria-busy={loading}>
-      <h2 className="mb-4 text-2xl font-black">Movies on Your Services</h2>
+      <h2 className="mb-4 text-2xl font-black">{services.length ? "Movies on Your Services" : "Movies Included with a Subscription"}</h2>
       {providerError || error ? <div>{error && <p role="alert" className="text-amber-300">{error}</p>}<button type="button" onClick={() => setRetry(value => value + 1)} className="mt-3 rounded-xl border border-yellow-400 px-4 py-2 font-bold text-yellow-300">Try again</button></div>
         : loading ? <p role="status" className="text-slate-300">Finding streaming movies…</p>
-        : !services.length ? <p role="status" className="text-slate-300">Choose your services to see what’s streaming.</p>
+        : query && !services.length ? <p role="status" className="text-slate-300">Choose your services to search their streaming catalogs.</p>
         : providerCountry === country && !movies.length ? <p role="status" className="text-slate-300">No subscription movies match these selections. Try another service, genre, or movie title.</p>
         : <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"><MovieGrid movies={movies} returnTo="/streaming" /></div>}
       {!loading && !error && availabilityIncomplete && <p role="status" className="mt-4 text-sm text-amber-300">Some movie availability could not be checked. Showing verified matches; try again for complete results.</p>}
