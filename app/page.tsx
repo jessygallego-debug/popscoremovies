@@ -126,10 +126,10 @@ export default async function Home({ searchParams }: {
     ? movies.filter(movie => collectionId || posterUrl(movie.poster_path) || backdropUrl(movie.backdrop_path, "w500"))
     : view === "upcoming" ? upcoming : trending;
   const returnParams = new URLSearchParams();
+  if (view && (!filtered || topRated)) returnParams.set("view", view);
   if (query) returnParams.set("query", query);
   if (activeGenre) returnParams.set("genre", activeGenre.id);
   if (collectionId) returnParams.set("collection", collectionId);
-  if (view && (!filtered || topRated)) returnParams.set("view", view);
   const returnTo = returnParams.size ? `/?${returnParams}#trending` : "/";
 
   const homeJsonLd = {

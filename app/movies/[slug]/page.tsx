@@ -48,7 +48,11 @@ export default async function SeoMoviePage({
   const canonicalPath = movie ? movieHref(movie) : null;
 
   if (canonicalPath && canonicalPath !== `/movies/${slug}`) {
-    permanentRedirect(canonicalPath);
+    const { returnTo, trailer } = await searchParams;
+    const query = new URLSearchParams();
+    if (returnTo) query.set("returnTo", returnTo);
+    if (trailer) query.set("trailer", trailer);
+    permanentRedirect(query.size ? `${canonicalPath}?${query}` : canonicalPath);
   }
 
   return <MovieDetailPage id={id} searchParams={searchParams} />;

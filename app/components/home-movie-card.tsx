@@ -32,7 +32,7 @@ export default function HomeMovieCard({ movie, score, rated, signedIn, today, co
   const upcoming = comingSoon || !movie.release_date || movie.release_date > today;
   const release = upcoming ? formatReleaseDate(movie.release_date) : movie.release_date.slice(0, 4);
   const genres = (movie.genre_ids ?? []).map(id => genreLabels.get(id)).filter((label): label is string => Boolean(label)).slice(0, 3);
-  const details = movieHref(movie) + (returnTo.includes("collection=") ? `?returnTo=${encodeURIComponent(returnTo)}` : "");
+  const details = movieHref(movie) + (returnTo === "/" ? "" : `?returnTo=${encodeURIComponent(returnTo)}`);
   const rating = `/rate?movie=${movie.id}&from=home&returnTo=${encodeURIComponent(returnTo)}`;
   const action = rated ? "Edit rating" : score === null ? "Be the first to rate" : "Rate Movie";
 
