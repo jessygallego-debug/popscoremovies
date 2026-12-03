@@ -18,14 +18,14 @@ async function HomepageTotals() {
   if (!totalMoviesRated && !totalRatings) return null;
 
   return (
-    <ul aria-label="PopScore community totals" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-300 lg:justify-end">
-      <li className="inline-flex items-center gap-1.5">
+    <ul aria-label="PopScore community totals" className="flex justify-end gap-x-2 gap-y-1 whitespace-nowrap text-[10px] text-slate-300 sm:gap-x-4 sm:text-xs lg:flex-wrap [&_img]:size-3.5 sm:[&_img]:size-4">
+      <li className="inline-flex items-center gap-1 sm:gap-1.5">
         <EmojiIcon emoji="🎬" size={16} />
         <span><strong className="font-black tabular-nums text-yellow-300">{totalMoviesRated.toLocaleString("en-US")}</strong> movies rated</span>
       </li>
-      <li className="inline-flex items-center gap-1.5">
+      <li className="inline-flex items-center gap-1 sm:gap-1.5">
         <EmojiIcon emoji="🍿" size={16} />
-        <span><strong className="font-black tabular-nums text-yellow-300">{totalRatings.toLocaleString("en-US")}</strong> total ratings</span>
+        <span><strong className="font-black tabular-nums text-yellow-300">{totalRatings.toLocaleString("en-US")}</strong> <span className="sr-only min-[375px]:not-sr-only">total </span>ratings</span>
       </li>
     </ul>
   );

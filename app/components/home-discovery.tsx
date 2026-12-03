@@ -42,13 +42,13 @@ function GenreNavigation({ active, query, search, topRated, totals }: { active?:
 
   return (
     <nav aria-label="Filter movies by genre" className={search ? "mb-6 lg:mb-4" : "mb-6"}>
-      <div className={search ? "lg:grid lg:grid-cols-[1fr_minmax(0,36rem)_1fr] lg:items-center" : "lg:flex lg:items-center lg:justify-between"}>
-        {search && <div className="mx-auto max-w-xl py-5 sm:py-6 lg:col-start-2 lg:row-start-1 lg:w-full lg:py-0">{search}</div>}
+      <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 lg:gap-x-0 ${search ? "lg:grid-cols-[1fr_minmax(0,36rem)_1fr]" : "lg:flex lg:justify-between"}`}>
+        {search && <div className="col-span-2 mx-auto w-full max-w-xl py-5 sm:py-6 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:py-0">{search}</div>}
         <button type="button" aria-expanded={open} aria-controls="home-all-genres" onClick={() => setOpen(!open)}
-          className="min-h-11 rounded-full border border-white/15 px-3 text-sm font-bold text-slate-200 hover:border-yellow-400 hover:text-yellow-300 lg:col-start-1 lg:row-start-1 lg:justify-self-start">
+          className="min-h-11 justify-self-start whitespace-nowrap rounded-full border border-white/15 px-2.5 text-xs font-bold text-slate-200 hover:border-yellow-400 hover:text-yellow-300 sm:px-3 sm:text-sm lg:col-start-1 lg:row-start-1">
           All Genres <span aria-hidden="true">{open ? "−" : "+"}</span>
         </button>
-        {totals && <div className="mt-3 empty:hidden lg:col-start-3 lg:row-start-1 lg:ml-3 lg:mt-0">{totals}</div>}
+        {totals && <div className="min-w-0 empty:hidden lg:col-start-3 lg:row-start-1 lg:ml-3">{totals}</div>}
       </div>
       <div id="home-all-genres" hidden={!open} className="mt-3">
         <div className="flex flex-wrap gap-2">
