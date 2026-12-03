@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import MovieReviewComment from "@/app/components/movie-review-comment";
 import AddToWatchlistButton from "@/app/components/add-to-watchlist-button";
 import BrandHomeLink from "@/app/components/brand-home-link";
+import { MovieDetailsClose } from "@/app/components/scroll-memory";
 import EmojiIcon from "@/app/components/emoji-icon";
 import MoviePosterImage from "@/app/components/movie-poster-image";
 import PopScoreDisplay from "@/app/components/popscore-display";
@@ -380,13 +381,10 @@ export async function MovieDetailPage({
         <div className="absolute inset-0 bg-gradient-to-t from-background via-background/80 to-background/40" />
 
         <div className="relative mx-auto max-w-6xl">
-          <Link
+          <MovieDetailsClose
             href={closeHref}
-            aria-label="Close movie details"
             className="absolute right-0 top-0 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/5 text-lg font-black text-gray-300 transition hover:border-yellow-400/50 hover:bg-yellow-400/10 hover:text-yellow-300"
-          >
-            X
-          </Link>
+          />
 
           <div className="flex flex-wrap items-start justify-between gap-4 pr-14">
             <BrandHomeLink />

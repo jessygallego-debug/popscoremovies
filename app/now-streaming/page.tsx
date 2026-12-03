@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import ScrollMemory from "@/app/components/scroll-memory";
 import StreamingBrowser from "@/app/streaming/streaming-browser";
 
 export const metadata: Metadata = {
@@ -11,6 +12,7 @@ export const metadata: Metadata = {
 export default function NowStreamingPage() {
   return (
     <main className="min-h-screen bg-background px-5 py-6 text-foreground sm:px-8">
+      <ScrollMemory />
       <div className="mx-auto max-w-[1500px]">
         <Link href="/#trending" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-yellow-300 hover:text-yellow-200">
           <span aria-hidden="true">←</span> Back to PopScore Movies
