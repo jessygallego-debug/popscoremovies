@@ -60,14 +60,6 @@ function SummaryCard({
   const favorite = insightGenre(dna);
   return (
     <div className="space-y-4">
-      <article className="flex items-start gap-3 rounded-xl bg-purple-500/10 p-3 sm:p-4">
-        <span aria-hidden="true" className="shrink-0 text-2xl">🧠</span>
-        <div className="min-w-0">
-          <p className="text-xs font-semibold text-purple-200">Your Movie Personality</p>
-          <h3 className="mt-1 text-xl font-black text-yellow-300">{dna.personalityLabel}</h3>
-          <p className="mt-1 text-sm leading-6 text-slate-300">{dna.personalityDescription}</p>
-        </div>
-      </article>
       <dl className="grid grid-cols-2 gap-4">
         <div>
           <dt className="text-xs text-slate-400">{dna.favoriteGenre ? "Highest-Rated Genre" : "Most Rated Genre"}</dt>

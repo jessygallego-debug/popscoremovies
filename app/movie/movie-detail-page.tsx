@@ -26,7 +26,6 @@ import { absoluteUrl, truncateDescription } from "@/lib/site-url";
 import {
   backdropUrl,
   formatReleaseMonthYear,
-  getRecommendationMovies,
   getMovie,
   getMovieWatchProviders,
   isTmdbConfigured,
@@ -340,16 +339,7 @@ export async function MovieDetailPage({
   )}`;
   const trailer = getTrailer(movie);
   const watchRegion = resolveMovieRegion(requestHeaders, queryParams.region || cookieStore.get(MOVIE_REGION_COOKIE)?.value || queryParams.preferredRegion);
-  const [
-    similarMovies,
-    watchProviders,
-  ] =
-    await Promise.all([
-      getRecommendationMovies(String(movie.genres[0]?.id ?? ""), 8).catch(
-        () => []
-      ),
-      getMovieWatchProviders(String(movie.id), watchRegion).catch(() => null),
-    ]);
+  const watchProviders = await getMovieWatchProviders(String(movie.id), watchRegion).catch(() => null);
   const canonical = movieCanonical(movie);
   const schema = movieJsonLd({
     aggregateRating,
@@ -605,54 +595,28 @@ export async function MovieDetailPage({
             </section>
           ) : null}
 
-          {similarMovies.length > 0 || relatedDiscussions.length > 0 ? (
-            <section className="mt-10 grid gap-5 lg:grid-cols-2">
-              {similarMovies.length > 0 ? (
-                <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-5">
-                  <h2 className="text-2xl font-black text-white">
-                    Similar Movies
-                  </h2>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    {similarMovies
-                      .filter((similarMovie) => similarMovie.id !== movie.id)
-                      .slice(0, 4)
-                      .map((similarMovie) => (
-                        <Link
-                          key={similarMovie.id}
-                          href={movieHref(similarMovie)}
-                          className="rounded-2xl border border-slate-800 bg-black/30 p-4 font-bold text-gray-200 transition hover:border-yellow-400/50 hover:text-yellow-300"
-                        >
-                          {similarMovie.title}
-                        </Link>
-                      ))}
-                  </div>
-                </div>
-              ) : null}
-
-              {relatedDiscussions.length > 0 ? (
-                <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-5">
-                  <h2 className="text-2xl font-black text-white">
-                    Related Discussions
-                  </h2>
-                  <div className="mt-4 grid gap-3">
-                    {relatedDiscussions.map((discussion) => (
-                      <Link
-                        key={discussion.id}
-                        href={discussionHref(discussion)}
-                        className="rounded-2xl border border-slate-800 bg-black/30 p-4 transition hover:border-yellow-400/50"
-                      >
-                        <span className="block font-black text-yellow-300">
-                          {discussion.title}
-                        </span>
-                        <span className="mt-1 block text-sm font-semibold text-gray-400">
-                          {discussion.commentCount} comments about{" "}
-                          {discussion.movieTitle}
-                        </span>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
+          {relatedDiscussions.length > 0 ? (
+            <section className="mt-10 rounded-3xl border border-white/10 bg-white/[0.04] p-5">
+              <h2 className="text-2xl font-black text-white">
+                Related Discussions
+              </h2>
+              <div className="mt-4 grid gap-3">
+                {relatedDiscussions.map((discussion) => (
+                  <Link
+                    key={discussion.id}
+                    href={discussionHref(discussion)}
+                    className="rounded-2xl border border-slate-800 bg-black/30 p-4 transition hover:border-yellow-400/50"
+                  >
+                    <span className="block font-black text-yellow-300">
+                      {discussion.title}
+                    </span>
+                    <span className="mt-1 block text-sm font-semibold text-gray-400">
+                      {discussion.commentCount} comments about{" "}
+                      {discussion.movieTitle}
+                    </span>
+                  </Link>
+                ))}
+              </div>
             </section>
           ) : null}
         </div>
