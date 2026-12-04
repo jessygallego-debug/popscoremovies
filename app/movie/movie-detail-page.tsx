@@ -339,7 +339,7 @@ export async function MovieDetailPage({
     closeHref
   )}`;
   const trailer = getTrailer(movie);
-  const watchRegion = resolveMovieRegion(requestHeaders, cookieStore.get(MOVIE_REGION_COOKIE)?.value || queryParams.region || queryParams.preferredRegion);
+  const watchRegion = resolveMovieRegion(requestHeaders, queryParams.region || cookieStore.get(MOVIE_REGION_COOKIE)?.value || queryParams.preferredRegion);
   const [
     similarMovies,
     watchProviders,

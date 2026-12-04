@@ -44,7 +44,7 @@ export default function StreamingBrowser({ returnTo = "/streaming" }: { returnTo
         // Restore browser preferences after hydration.
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setCountry(saved.country);
-        if (Array.isArray(saved.services)) setServices(saved.services.filter((id: unknown) => typeof id === "string" && /^\d+$/.test(id)).slice(0, 50));
+        if (Array.isArray(saved.services)) setServices(saved.services.filter((id: unknown) => typeof id === "string" && /^\d+$/.test(id)).slice(0, 500));
       }
     } catch { /* Storage may be disabled. Browsing still works. */ }
     setReady(true);

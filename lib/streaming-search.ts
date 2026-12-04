@@ -21,6 +21,7 @@ export async function searchStreamingCatalog(
   query: string, providerIds: number[], genre: string, page: number,
   searchPage: (query: string, page: number) => Promise<SearchPage>,
   movieProviders: (movieId: number) => Promise<number[]>,
+  sort = "popular",
 ) {
   const first = await searchPage(query, 1);
   const availablePages = first.total_pages ?? 1;
@@ -33,19 +34,25 @@ export async function searchStreamingCatalog(
     .filter(movie => !movie.adult && (!genre || movie.genre_ids?.includes(Number(genre))))
     .filter(movie => { const title = normalizedTitle(movie.title); return terms.every(term => title.includes(term)); })
     .map(movie => [movie.id, movie])).values()];
-  const matches: MovieSummary[] = [];
   let failedChecks = 0;
   const verified = await concurrentMap(candidates, 20, async movie => {
     try {
       const ids = await movieProviders(movie.id);
-      return ids.some(id => providerIds.includes(id)) ? movie : null;
+      return ids.some(id => providerIds.includes(id)) ? { ...movie, streamingProviderIds: ids } : null;
     } catch {
       failedChecks++;
       return null;
     }
   });
-  matches.push(...verified.filter((movie): movie is MovieSummary => movie !== null));
+  const matches = verified.filter(movie => movie !== null);
   if (candidates.length && failedChecks === candidates.length) throw new Error("Streaming availability unavailable.");
-  matches.sort((a, b) => b.popularity - a.popularity || a.id - b.id);
+  matches.sort((a, b) => {
+    if (sort === "title") return a.title.localeCompare(b.title, "en", { sensitivity: "base" }) || a.id - b.id;
+    if (sort === "new" || sort === "old") {
+      if (!a.release_date || !b.release_date) return Number(!a.release_date) - Number(!b.release_date) || a.id - b.id;
+      return (sort === "new" ? b.release_date.localeCompare(a.release_date) : a.release_date.localeCompare(b.release_date)) || a.id - b.id;
+    }
+    return b.popularity - a.popularity || a.id - b.id;
+  });
   return { movies: matches.slice((page - 1) * 20, page * 20), totalPages: Math.ceil(matches.length / 20), searchLimited: availablePages > pages, availabilityIncomplete: failedChecks > 0 };
 }

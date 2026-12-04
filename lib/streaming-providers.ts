@@ -2,6 +2,8 @@ export type StreamingProvider = {
   provider_id: number;
   provider_name: string;
   provider_ids?: number[];
+  logo_path?: string | null;
+  display_priority?: number;
 };
 
 function serviceName(name: string) {
@@ -62,9 +64,15 @@ export function groupStreamingProviders(providers: StreamingProvider[]) {
     const ids = provider.provider_ids ?? [provider.provider_id];
     if (existing) {
       existing.provider_ids = [...new Set([...(existing.provider_ids ?? []), ...ids])];
-      if (provider.provider_name === name) existing.provider_id = provider.provider_id;
+      existing.display_priority = Math.min(existing.display_priority ?? 999, provider.display_priority ?? 999);
+      if (provider.provider_name === name) {
+        existing.provider_id = provider.provider_id;
+        existing.logo_path = provider.logo_path ?? existing.logo_path;
+      } else {
+        existing.logo_path ??= provider.logo_path;
+      }
     } else {
-      groups.set(key, { provider_id: provider.provider_id, provider_name: name, provider_ids: [...ids] });
+      groups.set(key, { ...provider, provider_name: name, provider_ids: [...ids] });
     }
   }
   return [...groups.values()].sort((a, b) => a.provider_name.localeCompare(b.provider_name, "en", { sensitivity: "base" }));

@@ -6,6 +6,7 @@ import { MOVIE_REGION_OPTIONS } from "@/lib/movie-locale";
 const RECENT_RELEASE_DAYS = 90;
 const HOMEPAGE_MOVIE_LIMIT = 12;
 const FEATURED_MOVIE_LIMIT = 50;
+type StreamingMovie = MovieSummary & { streamingProviderIds: number[] };
 
 async function getFeaturedStreamingMovies(
   params: URLSearchParams, region: string, matchesServices: (ids: number[]) => boolean, limit: number, maxPages: number
@@ -21,7 +22,7 @@ async function getFeaturedStreamingMovies(
   recentParams.set("release_date.gte", startDate);
   recentParams.set("release_date.lte", today);
 
-  const movies = new Map<number, MovieSummary>();
+  const movies = new Map<number, StreamingMovie>();
   let availabilityIncomplete = false;
   let catalogAvailable = false;
 
@@ -52,7 +53,9 @@ async function getFeaturedStreamingMovies(
         }
       }));
       for (const entry of verified) {
-        if (entry && matchesServices(entry.providers)) movies.set(entry.movie.id, entry.movie);
+        if (entry && matchesServices(entry.providers)) {
+          movies.set(entry.movie.id, { ...entry.movie, streamingProviderIds: entry.providers });
+        }
       }
       if (page >= result.totalPages) break;
     }
@@ -73,11 +76,13 @@ export async function GET(request: Request) {
   try {
     const homepage = input.get("mode") === "homepage";
     const featured = input.get("mode") === "featured";
+    const saved = input.get("mode") === "saved";
     const ranked = homepage || featured;
-    const providers = ranked && !input.get("services") ? [] : await getStreamingProviders(region);
+    const providers = (ranked || saved) && !input.get("services") ? [] : await getStreamingProviders(region);
     if (input.get("mode") === "providers") return Response.json({ providers: groupStreamingProviders(providers) });
     const ids = [...new Set((input.get("services") ?? "").split(",").filter(Boolean))];
-    if ((!ranked && !ids.length) || ids.length > 50 || (!homepage && ids.some(id => !providers.some(p => String(p.provider_id) === id)))) {
+    if ((!ranked && !saved && !ids.length) || ids.length > 500 ||
+      (!homepage && ids.some(id => !providers.some(p => String(p.provider_id) === id)))) {
       return Response.json({ error: "Choose valid streaming services for this country." }, { status: 400 });
     }
     const genre = input.get("genre") ?? "";
@@ -92,10 +97,23 @@ export async function GET(request: Request) {
     const groups = groupStreamingProviders(providers);
     const selectedIds = homepage ? ids.filter(id => /^\d+$/.test(id)) : ids;
     const expandedIds = [...new Set(groups.filter(group => group.provider_ids?.some(id => selectedIds.includes(String(id)))).flatMap(group => group.provider_ids ?? [group.provider_id]))];
+    if (saved) {
+      const movieIds = [...new Set((input.get("movies") ?? "").split(","))];
+      if (movieIds.length > 20 || movieIds.some(id => !/^[1-9]\d{0,9}$/.test(id))) {
+        return Response.json({ error: "Invalid saved movie IDs." }, { status: 400 });
+      }
+      const availability = await Promise.allSettled(movieIds.map(async id => ({
+        id, providers: await getStreamingSubscriptionIds(Number(id), region),
+      })));
+      if (availability.every(entry => entry.status === "rejected")) throw new Error("Streaming availability unavailable.");
+      const matches = availability.flatMap(entry => entry.status === "fulfilled" &&
+        entry.value.providers.some(id => !ids.length || expandedIds.includes(id)) ? [entry.value] : []);
+      return Response.json({ matches, availabilityIncomplete: availability.some(entry => entry.status === "rejected") });
+    }
     if (ranked && ids.length && !expandedIds.length) return Response.json({ movies: [], totalPages: 0 });
     if (query) {
       try {
-        return Response.json(await searchStreamingCatalog(query, expandedIds, genre, Number(page), getStreamingSearchPage, id => getStreamingSubscriptionIds(id, region)));
+        return Response.json(await searchStreamingCatalog(query, expandedIds, genre, Number(page), getStreamingSearchPage, id => getStreamingSubscriptionIds(id, region), input.get("sort") ?? undefined));
       } catch (error) {
         if (error instanceof Error && error.message === "Please use a more specific movie title.") return Response.json({ error: error.message }, { status: 422 });
         throw error;
@@ -103,7 +121,9 @@ export async function GET(request: Request) {
     }
     const params = new URLSearchParams({ watch_region: region,
       with_watch_monetization_types: "flatrate", include_adult: "false", sort_by: "popularity.desc", language: "en-US", page });
-    if (expandedIds.length) params.set("with_watch_providers", expandedIds.join("|"));
+    if (expandedIds.length && !groups.every(group => selectedIds.includes(String(group.provider_id)))) {
+      params.set("with_watch_providers", expandedIds.join("|"));
+    }
     if (genre) params.set("with_genres", genre);
 
     const matchesServices = (providerIds: number[]) =>
@@ -121,7 +141,7 @@ export async function GET(request: Request) {
     })));
     return Response.json({
       ...result,
-      movies: availability.filter(item => matchesServices(item.providers)).map(item => item.movie),
+      movies: availability.filter(item => matchesServices(item.providers)).map(item => ({ ...item.movie, streamingProviderIds: item.providers })),
     });
   } catch {
     return Response.json({ error: "Streaming availability is temporarily unavailable. Please try again." }, { status: 503 });

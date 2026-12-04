@@ -55,7 +55,7 @@ function StreamingShelf({ today, onMovies, renderMovie }: {
       const saved = JSON.parse(localStorage.getItem("popscore.streaming.v1") ?? "null");
       if (MOVIE_REGION_OPTIONS.some(option => option.value && option.value === saved?.country)) {
         params.set("country", saved.country);
-        const ids = Array.isArray(saved.services) ? saved.services.filter((id: unknown) => typeof id === "string" && /^\d+$/.test(id)).slice(0, 50) : [];
+        const ids = Array.isArray(saved.services) ? saved.services.filter((id: unknown) => typeof id === "string" && /^\d+$/.test(id)).slice(0, 500) : [];
         if (ids.length) params.set("services", ids.join(","));
       }
     } catch {

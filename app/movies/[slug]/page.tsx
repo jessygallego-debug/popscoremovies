@@ -35,7 +35,7 @@ export default async function SeoMoviePage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ returnTo?: string; trailer?: string }>;
+  searchParams: Promise<{ returnTo?: string; trailer?: string; region?: string; preferredRegion?: string }>;
 }) {
   const { slug } = await params;
   const id = movieIdFromSlug(slug);
@@ -48,10 +48,12 @@ export default async function SeoMoviePage({
   const canonicalPath = movie ? movieHref(movie) : null;
 
   if (canonicalPath && canonicalPath !== `/movies/${slug}`) {
-    const { returnTo, trailer } = await searchParams;
+    const { returnTo, trailer, region, preferredRegion } = await searchParams;
     const query = new URLSearchParams();
     if (returnTo) query.set("returnTo", returnTo);
     if (trailer) query.set("trailer", trailer);
+    if (region) query.set("region", region);
+    if (preferredRegion) query.set("preferredRegion", preferredRegion);
     permanentRedirect(query.size ? `${canonicalPath}?${query}` : canonicalPath);
   }
 
