@@ -90,6 +90,10 @@ export default function YearlyMovieActivity({
     () => new Map(ratings.map((rating) => [rating.movieId, rating])),
     [ratings]
   );
+  const averageMonths = visibleYear === currentYear
+    ? activity.monthlyCounts.slice(0, now.getMonth() + 1)
+    : activity.monthlyCounts;
+  const averageMonthlyWatches = averageMonths.reduce((total, count) => total + count, 0) / averageMonths.length;
   const maxMonthlyCount = Math.max(1, ...activity.monthlyCounts);
   const visibleWatches = showAll ? activity.watches : activity.watches.slice(0, 6);
 
@@ -141,10 +145,11 @@ export default function YearlyMovieActivity({
           <p role="status" className="mt-4 text-sm text-slate-400">Watch history is temporarily unavailable.</p>
         ) : activity.totalWatches ? (
           <>
-            <dl className="mt-4 grid grid-cols-3 gap-3 rounded-xl bg-white/5 p-3 text-lg tabular-nums sm:text-2xl">
+            <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-white/5 p-3 text-lg tabular-nums sm:grid-cols-4 sm:text-2xl">
               <ActivityMetric label="Movies Watched" value={activity.totalWatches} />
               <ActivityMetric label="Screen Time" value={formatHours(activity.estimatedMinutes)} />
               <ActivityMetric label="Average PopScore" value={activity.averagePopScore === null ? "—" : `${activity.averagePopScore}%`} />
+              <ActivityMetric label="Watches / Month" value={averageMonthlyWatches.toFixed(1)} />
             </dl>
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
               <ActivityMetric label="Top Genre" value={activity.topGenre ? genreLabelForKey(activity.topGenre) : "—"} />
