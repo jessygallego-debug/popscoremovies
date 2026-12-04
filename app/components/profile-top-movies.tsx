@@ -23,6 +23,7 @@ type MovieSuggestion = {
 
 type ProfileTopMoviesProps = {
   initialMovies: ProfileTopMovie[];
+  onMoviesChange?: (movies: ProfileTopMovie[]) => void;
   isOwnProfile: boolean;
   ratings: UserMovieRating[];
   username: string;
@@ -44,6 +45,7 @@ function yearFor(movie: ProfileTopMovie) {
 
 export default function ProfileTopMovies({
   initialMovies,
+  onMoviesChange,
   isOwnProfile,
   ratings,
   username,
@@ -143,6 +145,7 @@ export default function ProfileTopMovies({
     try {
       const savedMovies = await updateProfileTopMovies(draftMovies);
       setMovies(savedMovies);
+      onMoviesChange?.(savedMovies);
       setDraftMovies(savedMovies);
       setIsOpen(false);
     } catch (error) {
@@ -267,11 +270,10 @@ export default function ProfileTopMovies({
       : null;
 
   return (
-    <section id="top-five-movies" className="scroll-mt-6 rounded-2xl border border-slate-800 bg-black/30 p-3 sm:p-5" aria-labelledby="top-five-heading">
-      <div className="flex items-start justify-between gap-3">
+    <section id="top-five-movies" className="min-w-0 scroll-mt-6 border-b border-white/10 pb-5" aria-labelledby="top-five-heading">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-[10px] font-black uppercase tracking-[0.16em] text-yellow-300">All-time favorites</p>
-          <h3 id="top-five-heading" className="mt-1 text-lg font-black text-white sm:text-xl">My Top 5 Movies of All Time</h3>
+          <h2 id="top-five-heading" className="text-xl font-black text-white sm:text-2xl">{isOwnProfile ? "My Top 5 Movies" : "Top 5 Movies"}</h2>
         </div>
         <div className="flex shrink-0 items-start gap-2">
           {isOwnProfile && movies.length ? (
@@ -283,14 +285,14 @@ export default function ProfileTopMovies({
           ) : null}
           {isOwnProfile ? (
             <button type="button" onClick={openEditor} className="min-h-9 shrink-0 rounded-xl border border-yellow-400/35 bg-yellow-400/10 px-3 text-xs font-black text-yellow-200 transition hover:bg-yellow-400/20 sm:min-h-10 sm:px-4">
-              {movies.length ? "Edit Top 5" : "Choose Top 5"}
+              {movies.length ? "Edit Top 5" : "Add Movie"}
             </button>
           ) : null}
         </div>
       </div>
 
       {movies.length ? (
-        <ol className="mt-3 grid grid-cols-5 gap-1.5 sm:mt-4 sm:gap-3">
+        <ol className="mt-3 grid grid-flow-col auto-cols-[clamp(106px,32%,144px)] gap-3 overflow-x-auto overscroll-x-contain pb-2 sm:grid-flow-row sm:grid-cols-5 sm:auto-cols-auto">
           {movies.map((movie, index) => {
             const rating = ratingsByMovieId.get(movie.movieId);
             return (
@@ -302,26 +304,26 @@ export default function ProfileTopMovies({
                   }}
                   className="group block min-w-0"
                 >
-                  <span className="relative block aspect-[2/3] overflow-hidden rounded-lg border border-slate-700 bg-slate-900 transition group-hover:border-yellow-300 sm:rounded-xl">
-                    <MoviePosterImage src={posterUrl(movie.posterPath, "w342")} fallbackMovieId={movie.movieId} alt={`${movie.movieTitle} movie poster`} sizes="(max-width: 640px) 18vw, 120px" />
-                    <span className="absolute left-1 top-1 flex h-6 min-w-6 items-center justify-center rounded-full border border-yellow-300/60 bg-black/85 px-1 text-xs font-black text-yellow-300 sm:left-2 sm:top-2 sm:h-8 sm:min-w-8 sm:text-sm">{index + 1}</span>
+                  <span className="block text-2xl font-black leading-tight text-yellow-300">{String(index + 1).padStart(2, "0")}</span>
+                  <span className="relative block aspect-[2/3] overflow-hidden rounded-xl bg-slate-900">
+                    <MoviePosterImage src={posterUrl(movie.posterPath, "w342")} fallbackMovieId={movie.movieId} alt={`${movie.movieTitle} movie poster`} sizes="(max-width: 639px) 144px, (max-width: 1023px) 19vw, 180px" />
                   </span>
-                  <span className="mt-1.5 block line-clamp-2 text-[10px] font-black leading-tight text-white group-hover:text-yellow-200 sm:text-sm">{movie.movieTitle}</span>
-                  <span className="mt-1 hidden text-xs font-bold text-slate-500 sm:block">{rating ? `${rating.popscore}% PopScore` : yearFor(movie)}</span>
+                  <span className="mt-1.5 block line-clamp-2 text-xs font-bold leading-tight text-white group-hover:text-yellow-200 sm:text-sm">{movie.movieTitle}</span>
+                  <span className="mt-1 block text-xs text-slate-400">{yearFor(movie)}{rating ? ` · ${rating.popscore}%` : ""}</span>
                 </Link>
               </li>
             );
           })}
           {isOwnProfile ? Array.from({ length: 5 - movies.length }, (_, index) => (
-            <li key={`empty-${index}`} aria-label={`Empty Top 5 position ${movies.length + index + 1}`} className="relative aspect-[2/3] rounded-lg border border-dashed border-slate-700 bg-slate-950/50 sm:rounded-xl">
-              <span className="absolute left-1 top-1 flex h-6 min-w-6 items-center justify-center rounded-full border border-slate-600 bg-black/60 px-1 text-xs font-black text-slate-500 sm:left-2 sm:top-2 sm:h-8 sm:min-w-8 sm:text-sm">{movies.length + index + 1}</span>
+            <li key={`empty-${index}`} aria-label={`Empty Top 5 position ${movies.length + index + 1}`} className="min-w-0">
+              <span className="block text-2xl font-black leading-tight text-slate-500">{String(movies.length + index + 1).padStart(2, "0")}</span>
+              <button type="button" onClick={openEditor} className="flex aspect-[2/3] w-full items-center justify-center rounded-xl border border-dashed border-slate-700 text-xs font-bold text-slate-300 hover:text-yellow-300">Add Movie</button>
             </li>
           )) : null}
         </ol>
       ) : (
         <div className="mt-3 rounded-2xl border border-dashed border-slate-700 bg-slate-950/50 p-5 text-center">
           <p className="text-sm font-black text-white">{isOwnProfile ? "Your all-time favorites belong here." : "No all-time favorites selected yet."}</p>
-          {isOwnProfile ? <button type="button" onClick={openEditor} className="mt-2 text-sm font-black text-yellow-300 hover:text-yellow-200">Choose your first movie</button> : null}
         </div>
       )}
       {dialog}

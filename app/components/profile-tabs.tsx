@@ -13,6 +13,7 @@ import MoviePosterImage from "@/app/components/movie-poster-image";
 import ProfileUsernameLink, {
   profileStatsHref,
 } from "@/app/components/profile-username-link";
+import ProfileTopMovies from "@/app/components/profile-top-movies";
 import ShareRatingButton from "@/app/components/share-rating-button";
 import YearlyMovieActivity from "@/app/components/yearly-movie-activity";
 import {
@@ -49,6 +50,7 @@ import {
   getUserRatings,
   POPSCORE_WATCHES_UPDATED_EVENT,
   ProfileRecord,
+  ProfileTopMovie,
   UserMovieWatch,
   UserMovieRating,
   UserRatingCount,
@@ -59,6 +61,7 @@ import {
   getLongestRatingStreak,
 } from "@/lib/rating-streaks";
 import { posterUrl } from "@/lib/tmdb";
+import { movieHref } from "@/lib/urls";
 import styles from "@/app/components/profile-tabs.module.css";
 
 type TabKey =
@@ -459,6 +462,25 @@ function ProfileSidebar({
   profile: ProfileRecord;
 }) {
   const avatar = avatarForKey(profile.avatar_key);
+  const [shareStatus, setShareStatus] = useState("");
+
+  async function shareProfile() {
+    const url = new URL(profileStatsHref(profile.username), window.location.origin).href;
+    setShareStatus("");
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `@${profile.username} on PopScore`, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setShareStatus("Profile link copied.");
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) {
+        setShareStatus("Could not share the profile link.");
+      }
+    }
+  }
+
   const navItems: { icon: "achievements" | "overview" | "ratings" | "reviews"; key: TabKey; label: string }[] = [
     { key: "stats", label: "Stats", icon: "overview" },
     { key: "ratings", label: "Ratings", icon: "ratings" },
@@ -467,9 +489,9 @@ function ProfileSidebar({
   ];
 
   return (
-    <aside className={profilePanelClass(`${styles.sidebar} w-full min-w-0 max-w-full overflow-hidden p-3.5 lg:sticky lg:top-5 lg:self-start lg:p-4 xl:flex xl:min-h-[calc(100vh-7.5rem)] xl:flex-col`)}>
+    <aside className={profilePanelClass(`${styles.sidebar} w-full min-w-0 max-w-full overflow-hidden p-3.5 lg:sticky lg:top-5 lg:self-start lg:p-4`)}>
       <div className="flex items-center gap-3 text-left lg:flex-col lg:text-center">
-        <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-yellow-400/60 bg-yellow-400/10 shadow-[0_0_30px_rgba(250,204,21,0.12)] lg:h-24 lg:w-24">
+        <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 lg:h-20 lg:w-20">
           <EmojiIcon emoji={avatar.icon} label={avatar.label} size={52} />
         </span>
         <div className="min-w-0 flex-1 lg:w-full">
@@ -477,7 +499,7 @@ function ProfileSidebar({
             <ProfileUsernameLink username={profile.username}>@{profile.username}</ProfileUsernameLink>
           </h1>
           {profile.favorite_genre ? (
-            <span className="mt-2 inline-flex rounded-full bg-[#ffd23f] px-3 py-1 text-xs font-black text-[#081020]">
+            <span className="mt-2 inline-flex rounded-full bg-white/5 px-3 py-1 text-xs font-semibold text-slate-200">
               {genreLabelForKey(profile.favorite_genre)}
             </span>
           ) : null}
@@ -491,7 +513,7 @@ function ProfileSidebar({
             className="rounded-xl px-2 text-center transition duration-200 hover:bg-yellow-400/10 focus:outline-none focus:ring-2 focus:ring-yellow-400/40"
           >
             <p className="text-lg font-black text-white">
-              {followSummary?.followersCount ?? 0}
+              {followSummary?.followersCount ?? "—"}
             </p>
             <p className="text-[11px] font-bold text-slate-500">Followers</p>
           </button>
@@ -501,34 +523,20 @@ function ProfileSidebar({
             className="rounded-xl px-2 text-center transition duration-200 hover:bg-yellow-400/10 focus:outline-none focus:ring-2 focus:ring-yellow-400/40"
           >
             <p className="text-lg font-black text-white">
-              {followSummary?.followingCount ?? 0}
+              {followSummary?.followingCount ?? "—"}
             </p>
             <p className="text-[11px] font-bold text-slate-500">Following</p>
           </button>
       </div>
 
       <nav aria-label="PopFile sections" className="mt-3 flex gap-2 overflow-x-auto pb-1 lg:block lg:space-y-1 lg:overflow-visible">
-        {navItems.slice(0, 3).map((item) => (
+        {navItems.map((item) => (
           <button
             key={item.key}
             type="button"
+            aria-current={activeTab === item.key ? "page" : undefined}
             onClick={() => onTabChange(item.key)}
-            className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl border px-4 text-sm font-bold transition duration-200 lg:w-full ${
-              activeTab === item.key
-                ? "border-yellow-400/55 bg-gradient-to-r from-yellow-400/20 to-yellow-400/5 text-yellow-300 shadow-[0_0_20px_rgba(250,204,21,0.1)]"
-                : "border-transparent text-slate-300 hover:border-slate-700/70 hover:bg-white/5 hover:text-white"
-            }`}
-          >
-            <SidebarIcon name={item.icon} />
-            {item.label}
-          </button>
-        ))}
-        {navItems.slice(3).map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => onTabChange(item.key)}
-            className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl border px-4 text-sm font-bold transition duration-200 lg:w-full ${activeTab === item.key ? "border-yellow-400/55 bg-gradient-to-r from-yellow-400/20 to-yellow-400/5 text-yellow-300" : "border-transparent text-slate-300 hover:border-slate-700/70 hover:bg-white/5 hover:text-white"}`}
+            className={`flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-bold lg:w-full ${activeTab === item.key ? "bg-yellow-400/10 text-yellow-300" : "text-slate-300 hover:bg-white/5"}`}
           >
             <SidebarIcon name={item.icon} />
             {item.label}
@@ -556,86 +564,9 @@ function ProfileSidebar({
           />
         )}
       </div>
-      <blockquote className="mt-auto hidden pt-24 text-lg font-medium leading-7 text-slate-300 xl:block">
-        “Good movies<br />make life better.”
-        <span className="mt-5 block h-1 w-12 rounded-full bg-yellow-400" />
-      </blockquote>
+      <button type="button" onClick={shareProfile} className="mt-2 min-h-10 w-full rounded-lg px-3 text-xs font-bold text-yellow-300 hover:bg-white/5">Share PopFile</button>
+      <p role="status" className="text-center text-xs text-slate-400">{shareStatus}</p>
     </aside>
-  );
-}
-
-function TierBadge({
-  isMuted = false,
-  size = "large",
-  tier,
-}: {
-  isMuted?: boolean;
-  size?: "large" | "small";
-  tier: PopScoreTier;
-}) {
-  const dimensions =
-    size === "large"
-      ? {
-          icon: "text-3xl sm:text-4xl",
-          outer: "h-20 w-20 sm:h-24 sm:w-24",
-          shine: "top-3 h-2.5 sm:top-4 sm:h-3",
-          stripe: "bottom-2.5 h-1.5 w-9 sm:bottom-3 sm:w-10",
-        }
-      : {
-          icon: "text-lg sm:text-xl",
-          outer: "h-10 w-10 sm:h-12 sm:w-12",
-          shine: "top-2 h-2",
-          stripe: "bottom-1.5 h-1 w-5 sm:w-6",
-        };
-  const mutedStyle = isMuted
-    ? {
-        background:
-          "linear-gradient(145deg,rgba(15,23,42,0.86),rgba(2,6,23,0.98))",
-        borderColor: "#475569",
-        boxShadow: "0 10px 22px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.08)",
-        filter: "grayscale(1)",
-        opacity: 0.52,
-      }
-    : {
-        background: `linear-gradient(145deg,${tier.accent}33 0%,rgba(15,23,42,0.96) 38%,rgba(2,6,23,0.98) 100%)`,
-        borderColor: tier.accent,
-        boxShadow: `0 0 22px ${tier.accent}55, 0 12px 26px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.16), inset 0 -14px 22px rgba(0,0,0,0.36)`,
-      };
-  const iconSize =
-    !isMuted && tier.icon === "★"
-      ? size === "large"
-        ? "text-5xl"
-        : "text-2xl sm:text-3xl"
-      : dimensions.icon;
-
-  return (
-    <span
-      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full border font-black shadow-lg transition duration-300 ${dimensions.outer}`}
-      style={mutedStyle}
-    >
-      <span className="absolute inset-0 rounded-full bg-black/20" />
-      <span className="absolute inset-1 rounded-full border border-white/5" />
-      <span className={`absolute inset-x-5 ${dimensions.shine} rounded-full bg-white/20 blur-sm`} />
-      <span className="absolute bottom-0 h-1/2 w-full bg-gradient-to-t from-black/35 to-transparent" />
-      <span
-        className={`relative z-10 leading-none drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)] ${iconSize}`}
-        style={{
-          color: isMuted ? "#94a3b8" : tier.accent,
-        }}
-      >
-        {isMuted ? (
-          <EmojiIcon emoji="🔒" label="Locked" size={22} />
-        ) : tier.icon === "🍿" || tier.icon === "🎬" ? (
-          <EmojiIcon emoji={tier.icon} label={tier.name} size={24} />
-        ) : (
-          tier.icon
-        )}
-      </span>
-      <span
-        className={`absolute ${dimensions.stripe} z-10 rounded-full border border-white/15`}
-        style={{ backgroundColor: isMuted ? "#475569" : tier.accent }}
-      />
-    </span>
   );
 }
 
@@ -643,8 +574,10 @@ function PopScoreStatusCard({
   percentile,
   summary,
   tier,
+  watchedCount,
 }: {
-  percentile: ReturnType<typeof getPercentileStatus>;
+  percentile: ReturnType<typeof getPercentileStatus> | null;
+  watchedCount: number | null;
   summary: ProfileStatSummary;
   tier: PopScoreTier;
 }) {
@@ -658,85 +591,35 @@ function PopScoreStatusCard({
     ? Math.max(0, progressTarget - summary.totalMoviesRated)
     : 0;
   return (
-    <section className={profilePanelClass(`${styles.statusHero} relative overflow-hidden p-4 sm:p-5`)}>
-      <span className={styles.filmReel} aria-hidden="true" />
-      <span className="absolute right-4 top-4 z-10 rounded-full border border-slate-600/60 bg-slate-950/60 px-3 py-1 text-xs font-medium text-slate-300 backdrop-blur-sm sm:right-6 sm:top-5">
-        All-time
-      </span>
-
-      <div className="relative z-10 grid gap-3 pr-16 sm:grid-cols-[96px_minmax(0,1fr)] sm:items-center sm:gap-5 sm:pr-24">
-        <TierBadge tier={tier} />
-        <div className="min-w-0">
-          <h2 className="text-[11px] font-bold uppercase tracking-[0.15em] text-slate-300">Your PopScore Status</h2>
-          <h3 className="mt-1 text-3xl font-black leading-none sm:text-4xl" style={{ color: "#ffd23f" }}>
-            PopScore Stats
-          </h3>
-          <p className="mt-2 text-sm font-medium text-slate-200 sm:text-base">
-            You&apos;re in the top <span className="font-black text-white">{percentile.topPercentile}%</span> of all PopScore raters.
-          </p>
-          <p className="mt-1 text-xs text-slate-400">
-            <span className="font-black" style={{ color: tier.accent }}>Current tier: {tier.name}.</span>{" "}
-            {tier.description}
-          </p>
-        </div>
-      </div>
-
-      <div className="relative z-10 mt-4 grid grid-cols-2 gap-y-3 border-y border-slate-700/45 py-3 sm:grid-cols-4">
+    <section className="min-w-0 border-b border-white/10 pb-5">
+      <h2 className="text-2xl font-black text-white sm:text-3xl">Your Movie Journey</h2>
+      <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
         {[
-          ["Movies Rated", summary.totalMoviesRated],
-          ["Rating Percentile", `Top ${percentile.topPercentile}%`],
-          ["Overall Rank", `#${percentile.rank}`],
+          ["Movies Rated", summary.totalMoviesRated.toLocaleString()],
+          ["Community Percentile", percentile ? `Top ${percentile.topPercentile}%` : "Unavailable"],
+          ["Overall Rank", percentile ? `#${percentile.rank.toLocaleString()}` : "Unavailable"],
           ["Current Streak", `${summary.currentRatingStreakDays} ${summary.currentRatingStreakDays === 1 ? "day" : "days"}`],
         ].map(([label, value], index) => (
-          <div key={label} className={`min-w-0 px-3 first:pl-0 sm:px-5 ${index > 0 ? "sm:border-l sm:border-slate-700/55" : ""}`}>
-            <p className="break-words text-xl font-black text-white sm:text-2xl">{value}</p>
-            <p className="mt-0.5 text-xs font-medium text-slate-400">{label}</p>
+          <div key={label} className="min-w-0">
+            <dt className="text-xs font-semibold text-slate-400">{label}</dt>
+            <dd className={`text-lg font-black tabular-nums sm:text-xl ${index === 0 ? "text-yellow-300" : "text-white"}`}>{value}</dd>
+            {index === 3 ? <dd className="text-xs text-slate-400">Longest streak · {summary.ratingStreakDays} {summary.ratingStreakDays === 1 ? "day" : "days"}</dd> : null}
           </div>
         ))}
-      </div>
-
-      <div className="relative z-10 mt-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm font-medium text-slate-200">
-            {nextTier
-              ? `${ratingsRemaining} more ${ratingsRemaining === 1 ? "rating" : "ratings"} until ${nextTier.name}`
-              : "Top tier reached"}
-          </p>
-          <p className="text-xs font-bold text-slate-300 sm:text-sm">
-            {nextTier
-              ? `${summary.totalMoviesRated} / ${progressTarget}`
-              : "You reached the highest tier"}
-          </p>
+      </dl>
+      <p className="mt-3 text-xs text-slate-400">{watchedCount === null ? "Lifetime watches unavailable" : `${watchedCount.toLocaleString()} lifetime movies watched`}</p>
+      <div className="mt-4 rounded-xl bg-white/5 p-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <p className="font-black text-white">{tier.name}</p>
+          <p className="text-xs text-slate-300">{nextTier ? `Next · ${nextTier.name}` : "Highest level reached"}</p>
         </div>
-        <div className="mt-2 flex items-center gap-3">
-          <div className="h-3 flex-1 overflow-hidden rounded-full border border-white/5 bg-slate-800/90 p-0.5">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-yellow-300 via-pink-500 to-blue-500 shadow-[0_0_14px_rgba(59,130,246,0.45)]"
-              style={{ width: `${progressPercent}%` }}
-            />
+        <progress aria-label="PopScore level progress" max={100} value={progressPercent} className={`mt-2 block w-full ${styles.progress}`} />
+        {nextTier ? (
+          <div className="mt-2 flex flex-wrap justify-between gap-x-3 text-xs text-slate-400">
+            <span>{summary.totalMoviesRated.toLocaleString()} / {progressTarget.toLocaleString()} ratings</span>
+            <span>{ratingsRemaining.toLocaleString()} to go</span>
           </div>
-        </div>
-      </div>
-
-      <div className="relative z-10 -mx-1 mt-4 flex gap-3 overflow-x-auto px-1 pb-1 sm:justify-between sm:gap-2">
-        {POPSCORE_TIERS.map((item, index) => (
-          <div key={item.id} className="flex w-[82px] shrink-0 flex-col items-center text-center sm:w-auto sm:min-w-0 sm:flex-1">
-            <TierBadge
-              tier={item}
-              size="small"
-              isMuted={index > currentTierIndex}
-            />
-            <p
-              className="mt-1.5 text-[10px] font-black leading-tight sm:text-xs"
-              style={{ color: index <= currentTierIndex ? item.accent : "#94a3b8" }}
-            >
-              {item.name}
-            </p>
-            <p className="mt-0.5 text-[10px] font-bold text-slate-500 sm:text-[11px]">
-              {item.requirementLabel}
-            </p>
-          </div>
-        ))}
+        ) : null}
       </div>
     </section>
   );
@@ -815,7 +698,7 @@ function AchievementBadge({
 
   return (
     <div className="group relative flex flex-col items-center text-center">
-      {isUnlocked ? (
+      {isUnlocked && !compact ? (
         <span
           aria-hidden="true"
           className={`${dimensions.outer} absolute rounded-full blur-xl transition duration-300 group-hover:opacity-95`}
@@ -824,11 +707,11 @@ function AchievementBadge({
       ) : null}
       <span
         aria-label={`${achievement.name}: ${progress.text}`}
-        className={`${dimensions.outer} relative flex items-center justify-center overflow-hidden rounded-full border font-black shadow-lg transition duration-300 group-hover:-translate-y-1 group-hover:scale-[1.03]`}
+        className={`${dimensions.outer} relative flex items-center justify-center overflow-hidden rounded-full border font-black shadow-lg transition duration-300 motion-safe:group-hover:-translate-y-1 motion-safe:group-hover:scale-[1.03]`}
         style={{
           background: isUnlocked ? visual.surface : lockedSurface,
           borderColor: isUnlocked ? visual.border : "#475569",
-          boxShadow: isUnlocked
+          boxShadow: compact ? "none" : isUnlocked
             ? `0 0 22px ${visual.glow}, 0 12px 26px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.16), inset 0 -14px 22px rgba(0,0,0,0.36)`
             : "0 10px 22px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.08)",
           color: isUnlocked ? visual.text : "#94a3b8",
@@ -893,11 +776,12 @@ function AchievementsCard({
   onViewAll: () => void;
   summary: ProfileStatSummary;
 }) {
-  const featured = ACHIEVEMENTS.slice(0, 4);
+  // Unlocks are derived from current stats and have no stored timestamps.
+  const featured = ACHIEVEMENTS.filter((achievement) => getAchievementProgress(achievement, summary).isUnlocked).slice(-4).reverse();
   const nextAchievement = getNextAchievement(summary);
 
   return (
-    <section className={profilePanelClass("p-4 sm:p-5")}>
+    <section className="min-w-0 border-t border-white/10 pt-3">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-lg font-black text-white sm:text-xl">Achievements</h2>
         <button
@@ -909,33 +793,36 @@ function AchievementsCard({
         </button>
       </div>
 
-      <div className="mt-4 grid grid-cols-4 gap-2 sm:mt-6 sm:gap-3">
+      <div className="mt-3 grid grid-cols-2 gap-2">
         {featured.map((achievement) => (
-          <AchievementBadge
-            key={achievement.id}
-            achievement={achievement}
-            compact
-            summary={summary}
-          />
+          <details key={achievement.id} className="min-w-0 rounded-lg bg-white/5 p-1.5">
+            <summary className="cursor-pointer list-none rounded-md text-center [&::-webkit-details-marker]:hidden">
+              <AchievementBadge achievement={achievement} compact showCaption={false} summary={summary} />
+              <span className="mt-1 block text-xs font-bold text-white">{achievement.name}</span>
+            </summary>
+            <p className="mt-2 text-xs text-slate-300">{achievement.description}</p>
+          </details>
         ))}
       </div>
 
-      <div className="mt-5 rounded-2xl border border-slate-800 bg-black/35 p-3 sm:mt-6 sm:p-4">
+      {!featured.length ? <p className="mt-2 text-xs text-slate-400">No achievements unlocked yet.</p> : null}
+      <div className="mt-4 border-t border-white/10 pt-3">
         {nextAchievement ? (
           <>
             <div className="flex items-center justify-between gap-4">
-              <p className="text-sm font-black text-white">Next Achievement</p>
-              <p className="text-xs font-bold text-slate-400">
+              <p className="text-sm font-black text-white">Up Next</p>
+              <p className="text-xs font-bold tabular-nums text-slate-400">
                 {nextAchievement.progress.text}
               </p>
             </div>
             <div className="mt-4 flex items-center gap-3 sm:gap-4">
-              <AchievementBadge
-                achievement={nextAchievement.achievement}
-                compact
-                showCaption={false}
-                summary={summary}
-              />
+              <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/5">
+                {nextAchievement.achievement.id === "buttery_fan" ? (
+                  <ButteryFanIcon isUnlocked={false} />
+                ) : (
+                  <EmojiIcon emoji={nextAchievement.achievement.icon} size={25} />
+                )}
+              </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-black text-white sm:text-base">
                   {nextAchievement.achievement.name}
@@ -943,12 +830,7 @@ function AchievementsCard({
                 <p className="mt-1 text-[11px] font-bold text-slate-400 sm:text-xs">
                   {nextAchievement.achievement.description}
                 </p>
-                <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className="h-full rounded-full bg-yellow-400"
-                    style={{ width: `${nextAchievement.progress.percent}%` }}
-                  />
-                </div>
+                <progress aria-label={`${nextAchievement.achievement.name} progress`} className={`mt-2 block w-full ${styles.progress}`} max={100} value={nextAchievement.progress.percent} />
               </div>
             </div>
           </>
@@ -1000,27 +882,29 @@ function RecentActivityCard({
             return (
               <article
                 key={rating.id}
-                className="grid grid-cols-[52px_minmax(0,1fr)_auto] gap-3 py-3"
+                className="grid grid-cols-[36px_minmax(0,1fr)] gap-x-3 py-2"
               >
+                <div className="row-span-2">
                 <MoviePoster
                   movieId={rating.movieId}
                   path={rating.posterPath}
                   title={rating.movieTitle}
-                  size="small"
+                  size="thumbnail"
                 />
+                </div>
                 <div className="min-w-0">
-                  <p className="line-clamp-2 text-sm font-black leading-tight text-white">
-                    Rated {rating.movieTitle}
-                  </p>
+                  <Link href={movieHref({ id: rating.movieId, title: rating.movieTitle })} className="line-clamp-2 text-sm font-bold leading-tight text-white hover:text-yellow-300">
+                    {rating.reviewComment?.trim() ? "Reviewed" : "Rated"} {rating.movieTitle}
+                  </Link>
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     <span className="rounded-full bg-yellow-400/10 px-2 py-0.5 text-[11px] font-black text-yellow-300">
                       {rating.popscore}%
                     </span>
                   </div>
                 </div>
-                <p className="pt-0.5 text-right text-[10px] font-medium text-slate-500">
+                <time dateTime={rating.updated_at} className="col-start-2 text-xs font-medium text-slate-400">
                   {formatDate(rating.updated_at)}
-                </p>
+                </time>
               </article>
             );
           })}
@@ -1189,42 +1073,6 @@ function RatingsHistory({ ratings, isOwnProfile }: { ratings: UserMovieRating[];
   );
 }
 
-function MomentumCard({ summary }: { summary: ProfileStatSummary }) {
-  return (
-    <section className={profilePanelClass("p-4 sm:p-5")}>
-      <h2 className="text-lg font-black text-white sm:text-xl">PopFile Momentum</h2>
-      <div className="mt-4 grid grid-cols-2 divide-x divide-slate-800">
-        <div className="flex items-center gap-3 pr-4">
-          <EmojiIcon emoji="🔥" label="Rating streak" size={28} />
-          <div>
-            <p className="text-3xl font-black text-yellow-300">{summary.ratingStreakDays}</p>
-            <p className="mt-1 text-xs font-medium text-slate-400">Longest Streak</p>
-          </div>
-        </div>
-        <div className="pl-4">
-          <p className="text-3xl font-black text-purple-300">{summary.currentRatingStreakDays}</p>
-          <p className="mt-1 text-xs font-medium text-slate-400">Current Streak</p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function CinematicBanner({ className = "" }: { className?: string }) {
-  return (
-    <section className={`${styles.panel} ${styles.brandBanner} flex min-h-24 items-center justify-between gap-5 px-5 py-4 sm:px-7 ${className}`} aria-label="PopScore Movies">
-      <p className="text-lg font-medium leading-7 text-purple-100 sm:text-2xl">
-        <span aria-hidden="true" className="mr-2 text-3xl font-black text-purple-400">“</span>
-        Rate. Discover. Watch<span aria-hidden="true" className="ml-1 text-3xl font-black text-purple-400">”</span>
-      </p>
-      <div className="shrink-0 text-right">
-        <p className="text-xl font-black tracking-tight text-white sm:text-3xl">POP<span className="text-yellow-400">SCORE</span></p>
-        <p className="text-[8px] font-black uppercase tracking-[0.38em] text-slate-300 sm:text-[10px]">Movies</p>
-      </div>
-    </section>
-  );
-}
-
 function ReviewsHistory({ ratings }: { ratings: UserMovieRating[] }) {
   const reviews = ratings.filter((rating) => rating.reviewComment?.trim());
 
@@ -1335,7 +1183,7 @@ function MoviePoster({
 }: {
   movieId?: string | null;
   path?: string | null;
-  size?: "default" | "small";
+  size?: "default" | "small" | "thumbnail";
   title: string;
 }) {
   const posterKey = `${movieId ?? ""}:${path ?? ""}`;
@@ -1357,7 +1205,7 @@ function MoviePoster({
   const activePath = resolvedFallbackPath ?? primaryPath;
   const poster =
     activePath && activePath !== failedPosterPath ? posterUrl(activePath) : null;
-  const dimensions = size === "small" ? "h-[78px] w-[52px]" : "h-28 w-20";
+  const dimensions = { default: "h-28 w-20", small: "h-[78px] w-[52px]", thumbnail: "h-[54px] w-9" }[size];
   const initials = title
     .split(/\s+/)
     .filter(Boolean)
@@ -1550,6 +1398,8 @@ export default function ProfileTabs({ username }: { username: string }) {
   const [profile, setProfile] = useState<ProfileRecord | null>(null);
   const [ratings, setRatings] = useState<UserMovieRating[]>([]);
   const [watches, setWatches] = useState<UserMovieWatch[]>([]);
+  const [watchesUnavailable, setWatchesUnavailable] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [followSummary, setFollowSummary] = useState<FollowSummary | null>(
     null
   );
@@ -1562,6 +1412,7 @@ export default function ProfileTabs({ username }: { username: string }) {
     useState<ProfileCommunityAchievementStats>(
       EMPTY_PROFILE_COMMUNITY_STATS
     );
+  const [editedTopMovies, setEditedTopMovies] = useState<ProfileTopMovie[] | null>(null);
   const [ratingPopulation, setRatingPopulation] = useState<UserRatingCount[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -1592,6 +1443,7 @@ export default function ProfileTabs({ username }: { username: string }) {
         }
 
         setProfile(nextProfile);
+        setEditedTopMovies(null);
         setWatches([]);
         setFollowSummary(null);
         setFollowListMode(null);
@@ -1605,8 +1457,8 @@ export default function ProfileTabs({ username }: { username: string }) {
 
         Promise.all([
           getUserRatings(nextProfile.user_id),
-          getAllUserRatingCounts(),
-          getUserMovieWatches(nextProfile.user_id).catch(() => []),
+          getAllUserRatingCounts().catch(() => []),
+          getUserMovieWatches(nextProfile.user_id).catch(() => null),
         ])
           .then(([nextRatings, nextRatingPopulation, nextWatches]) => {
             if (!isCurrent) {
@@ -1614,7 +1466,8 @@ export default function ProfileTabs({ username }: { username: string }) {
             }
 
             setRatings(nextRatings);
-            setWatches(nextWatches);
+            setWatches(nextWatches ?? []);
+            setWatchesUnavailable(nextWatches === null);
             setRatingPopulation(nextRatingPopulation);
             setIsLoading(false);
 
@@ -1652,7 +1505,7 @@ export default function ProfileTabs({ username }: { username: string }) {
     return () => {
       isCurrent = false;
     };
-  }, [username]);
+  }, [loadAttempt, username]);
 
   useEffect(() => {
     if (!profile) {
@@ -1689,7 +1542,10 @@ export default function ProfileTabs({ username }: { username: string }) {
     const refreshWatches = () => {
       void getUserMovieWatches(profile.user_id)
         .then((nextWatches) => {
-          if (isCurrent) setWatches(nextWatches);
+          if (isCurrent) {
+            setWatches(nextWatches);
+            setWatchesUnavailable(false);
+          }
         })
         .catch(() => null);
     };
@@ -1767,7 +1623,12 @@ export default function ProfileTabs({ username }: { username: string }) {
   }
 
   if (loadError) {
-    return <EmptyState text={loadError} />;
+    return (
+      <div className="space-y-3">
+        <EmptyState text={loadError} />
+        <button type="button" onClick={() => setLoadAttempt((attempt) => attempt + 1)} className="min-h-10 rounded-lg border border-white/15 px-4 text-sm font-bold text-yellow-300">Try again</button>
+      </div>
+    );
   }
 
   if (!profile) {
@@ -1784,15 +1645,12 @@ export default function ProfileTabs({ username }: { username: string }) {
     percentile.topPercentile
   );
   const fullRatings = ratings.filter(hasPopScoreRating);
+  const isOwnProfile = followSummary?.currentUserId === profile.user_id;
+  const communityRanking = ratingPopulation.length && summary.totalMoviesRated ? percentile : null;
+  const topMovies = editedTopMovies ?? profile.top_movies ?? [];
 
   return (
-    <div
-      className={`grid gap-4 sm:gap-6 ${
-        activeTab === "stats"
-          ? "lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_320px] 2xl:grid-cols-[230px_minmax(0,1fr)_350px]"
-          : "lg:grid-cols-[220px_minmax(0,1fr)] 2xl:grid-cols-[230px_minmax(0,1fr)]"
-      }`}
-    >
+    <div className={activeTab === "stats" ? styles.statsLayout : "grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]"}>
       <ProfileSidebar
         activeTab={activeTab}
         followSummary={followSummary}
@@ -1802,72 +1660,81 @@ export default function ProfileTabs({ username }: { username: string }) {
         profile={profile}
       />
 
-      <main className="min-w-0 space-y-4 sm:space-y-5">
-        <PopScoreStatusCard
-          percentile={percentile}
-          summary={summary}
-          tier={currentTier}
-        />
-        {activeTab === "stats" ? (
-          <>
+      {activeTab === "stats" ? (
+        <>
+          <div className={styles.journey}>
+            <PopScoreStatusCard
+              percentile={communityRanking}
+              summary={summary}
+              tier={currentTier}
+              watchedCount={watchesUnavailable ? null : new Set([...watches.map((watch) => watch.movieId), ...fullRatings.map((rating) => rating.movieId)]).size}
+            />
+          </div>
+          <div className={styles.favorites}>
+            <ProfileTopMovies
+              key={profile.user_id}
+              initialMovies={topMovies}
+              onMoviesChange={setEditedTopMovies}
+              isOwnProfile={isOwnProfile}
+              ratings={ratings}
+              username={profile.username}
+            />
+          </div>
+          <div className={styles.dna}>
             <MovieDnaSection
               key={profile.user_id}
               ownerUserId={profile.user_id}
-              isOwnProfile={Boolean(profile && followSummary?.currentUserId === profile.user_id)}
-              percentile={percentile.topPercentile}
+              isOwnProfile={isOwnProfile}
+              percentile={communityRanking?.topPercentile ?? null}
               ratings={ratings}
-              topMovies={profile.top_movies ?? []}
+              topMovies={topMovies}
               totalMoviesRated={summary.totalMoviesRated}
               username={profile.username}
             />
-            <YearlyMovieActivity
-              isOwnProfile={Boolean(profile && followSummary?.currentUserId === profile.user_id)}
-              ratings={fullRatings}
-              username={profile.username}
-              watches={watches}
-            />
-            <CinematicBanner className="hidden xl:flex" />
-          </>
-        ) : null}
-
-        {activeTab === "achievements" ? (
-          <SectionCard title="All Achievements">
-            <AllAchievements summary={summary} />
-          </SectionCard>
-        ) : null}
-        {activeTab === "ratings" ? (
-          <SectionCard title="Ratings History">
-            <RatingsHistory ratings={fullRatings} isOwnProfile={Boolean(profile && followSummary?.currentUserId === profile.user_id)} />
-          </SectionCard>
-        ) : null}
-        {activeTab === "reviews" ? (
-          <SectionCard title="Reviews">
-            <ReviewsHistory ratings={fullRatings} />
-          </SectionCard>
-        ) : null}
-        {activeTab === "activity" ? (
-          <RecentActivityCard ratings={ratings} showAll />
-        ) : null}
-      </main>
-
-      {activeTab === "stats" ? (
-        <aside className="space-y-4 sm:space-y-5 lg:col-start-2 xl:col-start-3 xl:row-start-1 xl:sticky xl:top-6 xl:self-start">
-          <AchievementsCard
-            summary={summary}
-            onViewAll={() => handleTabChange("achievements")}
-          />
-          <MomentumCard summary={summary} />
-          <RecentActivityCard
-            limit={3}
-            ratings={ratings}
-            onViewAll={() => handleTabChange("activity")}
-          />
-        </aside>
-      ) : null}
-
-      {activeTab === "stats" ? (
-        <CinematicBanner className="lg:col-start-2 xl:hidden" />
-      ) : null}
+          </div>
+          <YearlyMovieActivity isOwnProfile={isOwnProfile} ratings={fullRatings} username={profile.username} watches={watches} watchesUnavailable={watchesUnavailable} />
+          <aside className={styles.activitySidebar} aria-label="Achievements and activity">
+            <div className={styles.achievements}>
+              <AchievementsCard summary={summary} onViewAll={() => handleTabChange("achievements")} />
+            </div>
+            <div className={styles.activity}>
+              <RecentActivityCard limit={3} ratings={ratings} onViewAll={() => handleTabChange("activity")} />
+            </div>
+          </aside>
+        </>
+      ) : (
+        <div className="min-w-0">
+          {activeTab === "achievements" ? (
+            <SectionCard title="All Achievements">
+              <details className="mb-4 rounded-xl bg-white/5 p-3">
+                <summary className="cursor-pointer text-sm font-black text-white">PopScore progression levels</summary>
+                <ul className="mt-3 space-y-2">
+                  {POPSCORE_TIERS.map((tier) => (
+                    <li key={tier.id} className="flex items-center justify-between gap-3 text-sm">
+                      <span className={tier.id === currentTier.id ? "font-bold text-yellow-300" : "text-slate-300"}>{tier.name}</span>
+                      <span className="text-xs text-slate-400">{tier.requirementLabel}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+              <AllAchievements summary={summary} />
+            </SectionCard>
+          ) : null}
+          {activeTab === "ratings" ? (
+            <SectionCard title="Ratings History">
+              <RatingsHistory ratings={fullRatings} isOwnProfile={isOwnProfile} />
+            </SectionCard>
+          ) : null}
+          {activeTab === "reviews" ? (
+            <SectionCard title="Reviews">
+              <ReviewsHistory ratings={fullRatings} />
+            </SectionCard>
+          ) : null}
+          {activeTab === "activity" ? (
+            <RecentActivityCard ratings={ratings} showAll />
+          ) : null}
+        </div>
+      )}
 
       {followListMode ? (
         <FollowListDialog

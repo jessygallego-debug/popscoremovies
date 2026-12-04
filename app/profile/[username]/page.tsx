@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import ProfileTabs from "@/app/components/profile-tabs";
+import styles from "@/app/components/profile-tabs.module.css";
 import SiteHeader from "@/app/components/site-header";
 import { getPublicProfileForSeo } from "@/lib/seo-data";
 import { absoluteUrl } from "@/lib/site-url";
@@ -48,7 +49,9 @@ export default async function ProfilePage({
   return (
     <main className="min-h-screen bg-background px-3 py-4 text-foreground sm:px-6 lg:px-8">
       <section className="mx-auto max-w-[1800px]">
-        <SiteHeader showSearch />
+        <div className={styles.profileHeader}>
+          <SiteHeader showSearch />
+        </div>
         <div className="mt-4 sm:mt-6">
           <ProfileTabs username={username} />
         </div>

@@ -8,7 +8,7 @@ import type { ProfileTopMovie } from "@/lib/profile-store";
 type ShareMovieDnaButtonProps = {
   dna: MovieDnaResult;
   isPublic?: boolean;
-  percentile: number;
+  percentile: number | null;
   topMovies: ProfileTopMovie[];
   totalMoviesRated: number;
   username: string;
@@ -125,7 +125,7 @@ export default function ShareMovieDnaButton({
     context.fillText(`${username} · A look at what makes you, you.`, 96, 246);
     context.fillStyle = "#94a3b8";
     context.font = "700 19px Arial, sans-serif";
-    context.fillText(`${totalMoviesRated} movies rated · Top ${percentile}%`, 96, 282);
+    context.fillText(`${totalMoviesRated} movies rated${percentile === null ? "" : ` · Top ${percentile}%`}`, 96, 282);
 
     const startY = format === "story" ? 410 : 330;
     const card = (x: number, y: number, width: number, height: number, fill: string) => {
@@ -143,29 +143,40 @@ export default function ShareMovieDnaButton({
       context.fillText(text.toUpperCase(), x, y);
     };
 
-    card(96, startY, 430, 180, "rgba(66,42,3,0.58)");
-    label("Favorite Genre", 126, startY + 42);
+    const personalityY = startY;
+    card(96, personalityY, 888, 220, "rgba(59,7,100,0.42)");
+    label("Your Movie Personality", 126, personalityY + 42, "#f0abfc");
+    context.fillStyle = "#facc15";
+    context.font = "900 30px Arial, sans-serif";
+    drawWrappedText(context, dna.personalityLabel, 126, personalityY + 85, 810, 34, 2);
+    context.fillStyle = "#cbd5e1";
+    context.font = "700 24px Arial, sans-serif";
+    drawWrappedText(context, dna.personalityDescription, 126, personalityY + 145, 810, 34, 2);
+
+    const metricsY = personalityY + 244;
+    card(96, metricsY, 430, 180, "rgba(66,42,3,0.58)");
+    label(dna.favoriteGenre ? "Highest-Rated Genre" : "Most Rated Genre", 126, metricsY + 42);
     context.fillStyle = "#ffffff";
     context.font = "900 43px Arial, sans-serif";
-    drawWrappedText(context, favoriteGenre?.genre ?? "Still forming", 126, startY + 98, 370, 46, 1);
+    drawWrappedText(context, favoriteGenre?.genre ?? "Still forming", 126, metricsY + 98, 370, 46, 1);
     context.fillStyle = "#cbd5e1";
     context.font = "700 21px Arial, sans-serif";
     context.fillText(
       favoriteGenre ? `${favoriteGenre.count} fully rated movies` : "Keep rating to reveal your favorite",
       126,
-      startY + 142
+      metricsY + 142
     );
 
-    card(554, startY, 430, 180, "rgba(88,28,135,0.45)");
-    label("Average PopScore", 584, startY + 42, "#d8b4fe");
+    card(554, metricsY, 430, 180, "rgba(88,28,135,0.45)");
+    label("Average PopScore", 584, metricsY + 42, "#d8b4fe");
     context.fillStyle = "#ffffff";
     context.font = "900 58px Arial, sans-serif";
-    context.fillText(`${Math.round(dna.averagePopScore)}%`, 584, startY + 108);
+    context.fillText(`${Math.round(dna.averagePopScore)}%`, 584, metricsY + 108);
     context.fillStyle = "#cbd5e1";
     context.font = "700 21px Arial, sans-serif";
-    context.fillText(`Across ${dna.eligibleRatings.length} full ratings`, 584, startY + 145);
+    context.fillText(`Across ${dna.eligibleRatings.length} full ratings`, 584, metricsY + 145);
 
-    const topGenresY = startY + 208;
+    const topGenresY = metricsY + 195;
     card(96, topGenresY, 888, 128, "rgba(8,20,38,0.92)");
     label("Most Rated Genres", 126, topGenresY + 38, "#38bdf8");
     context.fillStyle = "#f8fafc";
@@ -183,24 +194,14 @@ export default function ShareMovieDnaButton({
     context.font = "800 27px Arial, sans-serif";
     drawWrappedText(context, (loveTags.length ? loveTags.join("   •   ") : dna.eligibleRatings.length >= 30 ? "No single defining trait stands out." : "Your favorite-movie patterns are still forming."), 126, loveY + 91, 825, 34, 2);
 
-    const personalityY = loveY + 178;
-    card(96, personalityY, 888, 220, "rgba(59,7,100,0.42)");
-    label("Your Movie Personality", 126, personalityY + 42, "#f0abfc");
-    context.fillStyle = "#facc15";
-    context.font = "900 30px Arial, sans-serif";
-    drawWrappedText(context, dna.personalityLabel, 126, personalityY + 85, 810, 34, 2);
-    context.fillStyle = "#cbd5e1";
-    context.font = "700 24px Arial, sans-serif";
-    drawWrappedText(context, dna.personalityDescription, 126, personalityY + 145, 810, 34, 2);
-
     if (topMovies.length) {
-      label("My Top 5 Movies of All Time", 126, personalityY + 260);
+      label("My Top 5 Movies of All Time", 126, loveY + 190);
       context.font = "800 22px Arial, sans-serif";
       topMovies.slice(0, 5).forEach((movie, index) => {
         const column = index % 2;
         const row = Math.floor(index / 2);
         const x = column === 0 ? 126 : 556;
-        const y = personalityY + 298 + row * 34;
+        const y = loveY + 223 + row * 28;
         context.fillStyle = "#facc15";
         context.fillText(`${index + 1}.`, x, y);
         context.fillStyle = "#ffffff";
@@ -301,9 +302,14 @@ export default function ShareMovieDnaButton({
                   {username}&apos;s Movie DNA
                 </p>
                 <p className="mt-1 text-sm font-medium text-slate-300">A look at what makes you, you.</p>
+                <div className="mt-2 rounded-xl border border-purple-400/20 bg-purple-900/20 p-3">
+                  <p className="text-[9px] font-black uppercase text-purple-300">Your Movie Personality</p>
+                  <p className="mt-1 text-lg font-black text-yellow-300">{dna.personalityLabel}</p>
+                  <p className="mt-1 text-xs font-medium leading-5 text-slate-300">{dna.personalityDescription}</p>
+                </div>
                 <div className="mt-4 grid grid-cols-2 gap-2">
                   <div className="rounded-xl border border-yellow-400/20 bg-yellow-950/25 p-3">
-                    <p className="text-[9px] font-black uppercase text-yellow-300">Favorite Genre</p>
+                    <p className="text-[9px] font-black uppercase text-yellow-300">{dna.favoriteGenre ? "Highest-Rated Genre" : "Most Rated Genre"}</p>
                     <p className="mt-1 break-words text-lg font-black text-white">{favoriteGenre?.genre ?? "Still forming"}</p>
                     <p className="mt-1 text-[10px] font-bold text-slate-400">{favoriteGenre ? `${favoriteGenre.count} fully rated movies` : "Keep rating"}</p>
                   </div>
@@ -320,11 +326,6 @@ export default function ShareMovieDnaButton({
                 <div className="mt-2 rounded-xl bg-black/35 p-3">
                   <p className="text-[9px] font-black uppercase text-rose-300">You Love</p>
                   <p className="mt-1 text-xs font-black text-white">{(loveTags.length ? loveTags.join(" · ") : dna.eligibleRatings.length >= 30 ? "No single defining trait stands out." : "Your favorite-movie patterns are still forming.")}</p>
-                </div>
-                <div className="mt-2 rounded-xl border border-purple-400/20 bg-purple-900/20 p-3">
-                  <p className="text-[9px] font-black uppercase text-purple-300">Your Movie Personality</p>
-                  <p className="mt-1 text-lg font-black text-yellow-300">{dna.personalityLabel}</p>
-                  <p className="mt-1 text-xs font-medium leading-5 text-slate-300">{dna.personalityDescription}</p>
                 </div>
                 {topMovies.length ? (
                   <div className="mt-2 rounded-xl bg-black/35 p-3">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { genreLabelForKey } from "@/lib/profile-config";
 import type { YearlyMovieActivity } from "@/lib/movie-watch-stats";
 
 function canvasToBlob(canvas: HTMLCanvasElement) {
@@ -36,27 +37,21 @@ export default function ShareMovieActivityButton({
     const context = canvas.getContext("2d");
     if (!context) return null;
 
-    const metrics = [
+    const primary = [
       ["MOVIES WATCHED", String(activity.totalWatches)],
-      ["UNIQUE MOVIES", String(activity.uniqueMovies)],
-      ["REWATCHES", String(activity.rewatches)],
       ["SCREEN TIME", screenTime(activity.estimatedMinutes)],
       ["AVERAGE POPSCORE", activity.averagePopScore === null ? "—" : `${activity.averagePopScore}%`],
-      ["TOP GENRE", activity.topGenre ?? "—"],
+    ];
+    const secondary = [
+      ["TOP GENRE", activity.topGenre ? genreLabelForKey(activity.topGenre) : "—"],
+      ["REWATCHES", String(activity.rewatches)],
+      ...(activity.uniqueMovies !== activity.totalWatches ? [["UNIQUE MOVIES", String(activity.uniqueMovies)]] : []),
     ];
 
     context.fillStyle = "#020617";
     context.fillRect(0, 0, canvas.width, canvas.height);
-    const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
-    gradient.addColorStop(0, "rgba(250,204,21,.22)");
-    gradient.addColorStop(0.55, "rgba(126,34,206,.24)");
-    gradient.addColorStop(1, "rgba(2,6,23,0)");
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.strokeStyle = "rgba(250,204,21,.62)";
-    context.lineWidth = 4;
-    context.roundRect(52, 52, 976, 1246, 42);
-    context.stroke();
+    context.fillStyle = "rgba(126,34,206,.16)";
+    context.fillRect(0, 0, canvas.width, 445);
 
     context.fillStyle = "#facc15";
     context.font = "900 44px Arial, sans-serif";
@@ -69,36 +64,45 @@ export default function ShareMovieActivityButton({
     context.fillText(`MY ${activity.year}`, 96, 300);
     context.fillText("IN MOVIES", 96, 390);
 
-    metrics.forEach(([label, value], index) => {
-      const column = index % 2;
-      const row = Math.floor(index / 2);
-      const x = 96 + column * 454;
-      const y = 525 + row * 190;
-      context.fillStyle = "rgba(15,23,42,.78)";
-      context.roundRect(x, y - 68, 410, 145, 22);
-      context.fill();
+    context.fillStyle = "rgba(255,255,255,.06)";
+    context.beginPath();
+    context.roundRect(72, 485, 936, 186, 24);
+    context.fill();
+
+    primary.forEach(([label, value], index) => {
+      const x = 96 + index * 300;
       context.fillStyle = "#94a3b8";
       context.font = "800 20px Arial, sans-serif";
-      context.fillText(label, x + 24, y - 28);
-      context.fillStyle = "#fef08a";
-      context.font = "900 39px Arial, sans-serif";
-      context.fillText(value.length > 18 ? `${value.slice(0, 17)}…` : value, x + 24, y + 32);
+      context.fillText(label, x, 548);
+      context.fillStyle = index === 0 ? "#facc15" : "#ffffff";
+      context.font = "900 58px Arial, sans-serif";
+      context.fillText(value, x, 618, 270);
+    });
+
+    secondary.forEach(([label, value], index) => {
+      const x = 96 + index * 300;
+      context.fillStyle = "#94a3b8";
+      context.font = "800 20px Arial, sans-serif";
+      context.fillText(label, x, 806);
+      context.fillStyle = "#ffffff";
+      context.font = "900 35px Arial, sans-serif";
+      context.fillText(value, x, 858, 270);
     });
 
     context.fillStyle = "#94a3b8";
     context.font = "800 20px Arial, sans-serif";
-    context.fillText("HIGHEST RATED", 96, 1105);
+    context.fillText("HIGHEST RATED", 96, 990);
     context.fillStyle = "#ffffff";
     context.font = "900 35px Arial, sans-serif";
     const highest = activity.highestRatedMovie;
     const highestLabel = highest
       ? `${highest.movieTitle.slice(0, 32)}${highest.movieTitle.length > 32 ? "…" : ""}  ${Math.round(highest.popscore)}%`
       : "Still waiting for a rating";
-    context.fillText(highestLabel, 96, 1155);
+    context.fillText(highestLabel, 96, 1040);
     context.fillStyle = "#facc15";
     context.font = "900 29px Arial, sans-serif";
     context.textAlign = "center";
-    context.fillText("Rate. Discover. Watch", 540, 1242);
+    context.fillText("popscoremovies.com", 540, 1242);
     context.textAlign = "start";
 
     return canvasToBlob(canvas);
@@ -133,14 +137,19 @@ export default function ShareMovieActivityButton({
       }
     }
 
-    await navigator.clipboard.writeText(url).catch(() => null);
     const href = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = href;
     anchor.download = file.name;
     anchor.click();
     URL.revokeObjectURL(href);
-    setStatus("Recap image downloaded and profile link copied.");
+    setStatus("Recap image downloaded.");
+    try {
+      await navigator.clipboard?.writeText(url);
+      if (navigator.clipboard) setStatus("Recap image downloaded and profile link copied.");
+    } catch {
+      // A denied clipboard request should still leave the recap available.
+    }
   };
 
   if (!isOwnProfile) return null;
@@ -155,7 +164,7 @@ export default function ShareMovieActivityButton({
       >
         <span className="sm:hidden">Share</span>
         <span className="hidden sm:inline">
-          {isOwnProfile ? "Share My Activity" : "Share Activity"}
+          {isOwnProfile ? "Share Recap" : "Share Activity"}
         </span>
       </button>
       {status ? <p role="status" className="max-w-52 text-right text-[10px] font-bold text-slate-400">{status}</p> : null}

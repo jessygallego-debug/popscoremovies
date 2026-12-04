@@ -9,6 +9,7 @@ type MoviePosterImageProps = {
   eager?: boolean;
   className?: string;
   fallbackMovieId?: string;
+  fallbackLabel?: string;
   onLoadError?: () => void;
   sizes: string;
   src: string | null;
@@ -19,6 +20,7 @@ export default function MoviePosterImage({
   eager = false,
   className = "object-cover",
   fallbackMovieId,
+  fallbackLabel,
   onLoadError,
   sizes,
   src,
@@ -101,6 +103,9 @@ export default function MoviePosterImage({
   ]);
 
   if (!activeSrc) {
+    if (fallbackLabel) {
+      return <span aria-hidden="true" className="flex h-full w-full items-center justify-center bg-slate-900 text-xs font-bold text-yellow-300">{fallbackLabel}</span>;
+    }
     return (
       <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-black px-5 text-center">
         <span className="text-sm font-black uppercase tracking-[0.16em] text-slate-500">

@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import MobileFilterMenu from "@/app/components/mobile-filter-menu";
 import MoviePosterImage from "@/app/components/movie-poster-image";
-import ProfileTopMovies from "@/app/components/profile-top-movies";
 import ShareMovieDnaButton from "@/app/components/share-movie-dna-button";
 import {
   calculateMovieDna,
@@ -21,12 +20,11 @@ import { ratingToPercent } from "@/lib/popscore-store";
 import { saveMovieDnaSnapshot, type ProfileTopMovie, type UserMovieRating } from "@/lib/profile-store";
 import { posterUrl } from "@/lib/tmdb";
 import { movieHref } from "@/lib/urls";
-import styles from "@/app/components/profile-tabs.module.css";
 
 type MovieDnaSectionProps = {
   ownerUserId: string;
   isOwnProfile: boolean;
-  percentile: number;
+  percentile: number | null;
   ratings: UserMovieRating[];
   topMovies: ProfileTopMovie[];
   totalMoviesRated: number;
@@ -61,48 +59,36 @@ function SummaryCard({
 }) {
   const favorite = insightGenre(dna);
   return (
-    <div className="space-y-3">
-      <div className={styles.summaryGrid}>
-        <article className={`${styles.genreVisual} min-h-28 rounded-2xl border border-yellow-400/25 p-4`}>
-          <p className="text-xs font-black uppercase tracking-[0.16em] text-yellow-300">Favorite Genre</p>
-          <p className={`${styles.favoriteGenreName} mt-2 font-black text-white`}>{favorite?.genre ?? "Still forming"}</p>
-          <p className="mt-1.5 text-xs font-medium text-slate-300">
-            {favorite ? `${favorite.count} fully rated movies` : "Keep rating to reveal your favorite"}
-          </p>
-        </article>
-        <article className="relative min-h-28 overflow-hidden rounded-2xl border border-purple-400/25 bg-gradient-to-br from-purple-500/25 to-purple-950/25 p-4">
-          <p className="text-xs font-black uppercase tracking-[0.16em] text-purple-300">Average PopScore</p>
-          <p className="mt-2 text-3xl font-black text-white sm:text-4xl">{Math.round(dna.averagePopScore)}%</p>
-          <p className="mt-1 text-xs font-medium text-slate-300">Across {dna.eligibleRatings.length} full ratings</p>
-          <span aria-hidden="true" className="absolute bottom-4 right-4 hidden items-end gap-1 opacity-35 sm:flex">
-            {[18, 30, 46, 64].map((height) => <span key={height} className="w-2 rounded-t bg-purple-400" style={{ height }} />)}
-          </span>
-        </article>
-        <GenreDna className={styles.genreDnaSummary} dna={dna} />
+    <div className="space-y-4">
+      <article className="flex items-start gap-3 rounded-xl bg-purple-500/10 p-3 sm:p-4">
+        <span aria-hidden="true" className="shrink-0 text-2xl">🧠</span>
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-purple-200">Your Movie Personality</p>
+          <h3 className="mt-1 text-xl font-black text-yellow-300">{dna.personalityLabel}</h3>
+          <p className="mt-1 text-sm leading-6 text-slate-300">{dna.personalityDescription}</p>
+        </div>
+      </article>
+      <dl className="grid grid-cols-2 gap-4">
+        <div>
+          <dt className="text-xs text-slate-400">{dna.favoriteGenre ? "Highest-Rated Genre" : "Most Rated Genre"}</dt>
+          <dd className="mt-1 text-lg font-black text-white">{favorite?.genre ?? "Still forming"}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-slate-400">Average PopScore</dt>
+          <dd className="mt-1 text-lg font-black text-white">{Math.round(dna.averagePopScore)}%</dd>
+        </div>
+      </dl>
+      <div>
+        <h3 className="text-sm font-black text-white">You Love</h3>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {!dna.loveTraits.length ? <p className="text-xs leading-5 text-slate-400">{dna.eligibleRatings.length >= 30 ? "No single trait consistently separates your favorites from your usual ratings." : "Your favorite-movie patterns are still forming."}</p> : null}
+          {dna.loveTraits.map((trait) => (
+            <span key={trait.key} title={trait.explanation} className="rounded-md bg-purple-500/10 px-2 py-1 text-xs font-medium text-purple-100">{trait.label}</span>
+          ))}
+        </div>
       </div>
-
-      <p className="text-xs text-slate-400">{dna.stage === "established" ? "Established patterns" : dna.stage === "forming" ? "Your DNA is still forming" : dna.stage === "early" ? "Early patterns" : "Your DNA is developing"} · Learned from your favorites compared with your own usual ratings.</p>
-      <div className="grid gap-3 md:grid-cols-[1.2fr_.9fr]">
-        <article className="rounded-2xl border border-slate-700/70 bg-[#0b1424]/75 p-4">
-          <p className="flex items-center gap-2 text-sm font-black text-white"><span aria-hidden="true">❤️</span> You Love</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {!dna.loveTraits.length ? <p className="text-xs leading-5 text-slate-400">{dna.eligibleRatings.length >= 30 ? "No single trait consistently separates your favorites from your usual ratings." : "Your favorite-movie patterns are still forming. Keep rating to reveal what stands out."}</p> : null}
-            {dna.loveTraits.map((trait) => (
-              <span key={trait.key} title={trait.explanation} className="rounded-full border border-slate-600/60 bg-slate-800/65 px-3 py-1.5 text-xs font-medium text-slate-100">{trait.label}</span>
-            ))}
-          </div>
-        </article>
-        <article className="rounded-2xl border border-purple-400/25 bg-purple-950/20 p-4">
-          <p className="flex items-center gap-2 text-sm font-black text-white"><span aria-hidden="true">🧠</span> Your Movie Personality</p>
-          <div className="mt-3 flex items-start gap-3">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-purple-400/40 bg-purple-500/15 text-2xl shadow-[0_0_20px_rgba(168,85,247,0.18)]" aria-hidden="true">🧠</span>
-            <div className="min-w-0">
-              <h3 className="text-lg font-black text-yellow-300">{dna.personalityLabel}</h3>
-              <p className="mt-1 text-xs font-medium leading-5 text-slate-300">{dna.personalityDescription}</p>
-            </div>
-          </div>
-        </article>
-      </div>
+      <GenreDna dna={dna} />
+      <p className="text-xs text-slate-400">{dna.stage === "established" ? "Established patterns" : dna.stage === "forming" ? "Your DNA is still forming" : dna.stage === "early" ? "Early patterns" : "Your DNA is developing"} · Based on how your favorites compare with your usual ratings.</p>
     </div>
   );
 }
@@ -299,7 +285,7 @@ function GenreMoviesDialog({
   );
 }
 
-function GenreDna({ className = "", dna }: { className?: string; dna: MovieDnaResult }) {
+function GenreDna({ dna }: { dna: MovieDnaResult }) {
   const [selectedGenre, setSelectedGenre] = useState<MovieDnaGenreStat | null>(
     null
   );
@@ -313,24 +299,27 @@ function GenreDna({ className = "", dna }: { className?: string; dna: MovieDnaRe
     .slice(0, 3);
 
   return (
-    <div className={`${className} min-h-28 rounded-2xl border border-slate-700/70 bg-[#0b1424]/75 p-4`}>
-      <h3 className="text-xs font-black uppercase tracking-[0.16em] text-sky-400">Most Rated Genres</h3>
+    <div>
+      <h3 className="text-sm font-black text-white">Most Rated Genres</h3>
       {dna.topGenres.length ? (
-        <div className="mt-3 flex flex-wrap gap-2">
+        <ul className="mt-1">
           {dna.topGenres.map((genre) => (
-            <article key={genre.genre} className="flex items-center gap-1 rounded-full border border-slate-700/70 bg-slate-900/80 p-1 pl-3">
-                <h4 className="text-xs font-black text-slate-100">{genre.genre}</h4>
-                <button
-                  type="button"
-                  aria-label={`Show ${genre.count} rated ${genre.genre} ${genre.count === 1 ? "movie" : "movies"}`}
-                  onClick={() => setSelectedGenre(genre)}
-                  className="min-h-7 rounded-full bg-purple-500/20 px-2 text-[10px] font-black text-purple-200 transition duration-200 hover:bg-yellow-400/15 hover:text-yellow-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300"
-                >
-                  {genre.count}
-                </button>
-            </article>
+            <li key={genre.genre}>
+              <button
+                type="button"
+                aria-label={`Show ${genre.count} rated ${genre.genre} movies`}
+                onClick={() => setSelectedGenre(genre)}
+                className="grid min-h-10 w-full grid-cols-[minmax(5.5rem,1fr)_minmax(0,2fr)_2rem] items-center gap-2 rounded-md text-left text-sm text-slate-200 hover:bg-white/5"
+              >
+                <span>{genre.genre}</span>
+                <span aria-hidden="true" className="h-1.5 rounded-full bg-purple-500/10">
+                  <span className="block h-full rounded-full bg-purple-400" style={{ width: `${(genre.count / Math.max(...dna.topGenres.map(({ count }) => count))) * 100}%` }} />
+                </span>
+                <span className="text-right font-bold tabular-nums text-purple-200">{genre.count}</span>
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       ) : (
         <p className="mt-3 text-xs font-medium leading-5 text-slate-400">
           Rate at least two movies in a genre to reveal your most rated genres.
@@ -394,13 +383,13 @@ export default function MovieDnaSection({
   return (
     <section
       id="movie-dna"
-      className={`${styles.panel} ${styles.movieDna} w-full min-w-0 scroll-mt-6 overflow-hidden p-2.5 sm:p-5`}
+      className={`rounded-2xl bg-purple-950/20 w-full min-w-0 scroll-mt-6 overflow-hidden p-3 sm:p-5`}
       aria-labelledby="movie-dna-heading"
     >
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <span aria-hidden="true" className="text-2xl text-purple-400 sm:text-3xl">🧬</span>
-          <h2 id="movie-dna-heading" className="min-w-0 text-xl font-black text-white sm:text-3xl">Your Movie DNA</h2>
+          <h2 id="movie-dna-heading" className="min-w-0 text-lg font-black text-white sm:text-2xl">Your Movie DNA</h2>
         </div>
         {isOwnProfile && count >= 5 ? (
           <ShareMovieDnaButton
@@ -422,7 +411,7 @@ export default function MovieDnaSection({
             <SummaryCard dna={dna} />
             <details className="group rounded-2xl border border-slate-700/60 bg-[#081020]/65">
               <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-sm font-black text-slate-200 transition duration-200 hover:text-yellow-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300">
-                Explore your full Movie DNA
+                Explore Your Full Movie DNA
                 <span aria-hidden="true" className="text-lg text-purple-300 transition duration-200 group-open:rotate-180 motion-reduce:transform-none">⌄</span>
               </summary>
               <div className="border-t border-slate-700/60 p-3 sm:p-4">
@@ -431,14 +420,6 @@ export default function MovieDnaSection({
             </details>
           </div>
         )}
-        <div className="mt-4 sm:mt-5">
-          <ProfileTopMovies
-            initialMovies={topMovies}
-            isOwnProfile={isOwnProfile}
-            ratings={ratings}
-            username={username}
-          />
-        </div>
       </div>
     </section>
   );
