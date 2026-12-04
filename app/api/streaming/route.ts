@@ -74,6 +74,29 @@ export async function GET(request: Request) {
     return Response.json({ error: "Choose a supported country." }, { status: 400 });
   }
   try {
+    if (input.get("mode") === "movie-providers") {
+      const groups = groupStreamingProviders(await getStreamingProviders(region));
+      const verified = [];
+      let failures = 0;
+      for (let index = 0; index < groups.length; index += 12) {
+        if (request.signal.aborted) throw new Error("Provider lookup cancelled.");
+        const results = await Promise.allSettled(groups.slice(index, index + 12).map(async provider => {
+          const params = new URLSearchParams({
+            watch_region: region, with_watch_monetization_types: "flatrate",
+            with_watch_providers: (provider.provider_ids ?? [provider.provider_id]).join("|"),
+            include_adult: "false", sort_by: "popularity.desc",
+          });
+          const catalog = await getStreamingMovies(params);
+          return catalog.movies.length ? provider : null;
+        }));
+        for (const result of results) {
+          if (result.status === "rejected") failures++;
+          else if (result.value) verified.push(result.value);
+        }
+      }
+      if (groups.length && failures === groups.length) throw new Error("Provider catalogs unavailable.");
+      return Response.json({ providers: verified, incomplete: failures > 0 });
+    }
     const homepage = input.get("mode") === "homepage";
     const featured = input.get("mode") === "featured";
     const saved = input.get("mode") === "saved";

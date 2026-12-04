@@ -14,6 +14,7 @@ import { MOVIE_GENRE_FILTERS } from "@/lib/tmdb";
 import StreamingCard, { ProviderLogo, type StreamingMovie } from "./streaming-card";
 
 const storageKey = "popscore.streaming.v1";
+const featuredServices = ["Netflix", "Prime Video", "Disney+", "HBO Max", "Max", "Hulu", "Apple TV", "Paramount+", "Peacock"];
 const genres = MOVIE_GENRE_FILTERS.filter(option => /^\d+$/.test(option.id));
 const countryOptions = MOVIE_REGION_OPTIONS.filter(option => option.value).map(option => ({ ...option }));
 const control = "min-h-11 rounded-xl border border-white/20 bg-background px-3 text-sm text-white focus-visible:outline-2 focus-visible:outline-yellow-400";
@@ -69,8 +70,10 @@ async function savedResults(movies: WatchlistMovie[], country: string, services:
 export default function StreamingPicks() {
   const { user } = usePopFile();
   const userId = user?.id;
-  const [prefs, setPrefs] = useState<{ country: string; services: string[] }>();
+  const [prefs, setPrefs] = useState<{ country: string; services: string[]; customized?: boolean }>();
   const [providerData, setProviderData] = useState<{ country: string; providers: StreamingProvider[]; error?: string }>();
+  const [movieProviders, setMovieProviders] = useState<{ country: string; providers: StreamingProvider[]; incomplete?: boolean; error?: string }>();
+  const [providerRetry, setProviderRetry] = useState(0);
   const [draft, setDraft] = useState<string[]>();
   const [providerSearch, setProviderSearch] = useState("");
   const [genre, setGenre] = useState<string>();
@@ -93,7 +96,7 @@ export default function StreamingPicks() {
         const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");
         if (countryOptions.some(option => option.value === saved?.country)) {
           const services = Array.isArray(saved.services) ? saved.services.filter((id: unknown): id is string => typeof id === "string" && /^\d+$/.test(id)).slice(0, 500) : [];
-          setPrefs({ country: saved.country, services });
+          setPrefs({ country: saved.country, services, customized: saved.customized === true || services.length > 0 });
           return;
         }
       } catch { /* Use the default country. */ }
@@ -109,6 +112,16 @@ export default function StreamingPicks() {
   }, [prefs]);
 
   const country = prefs?.country;
+  const managing = draft !== undefined;
+  const managed = movieProviders?.country === country ? movieProviders : undefined;
+  useEffect(() => {
+    if (!country || !managing || managed) return;
+    const controller = new AbortController();
+    void json<{ providers: StreamingProvider[]; incomplete?: boolean }>(`/api/streaming?mode=movie-providers&country=${encodeURIComponent(country)}`, controller.signal)
+      .then(data => { if (!controller.signal.aborted) setMovieProviders({ country, ...data }); })
+      .catch(() => { if (!controller.signal.aborted) setMovieProviders({ country, providers: [], error: "Could not check which services carry movies." }); });
+    return () => controller.abort();
+  }, [country, managing, managed, providerRetry]);
   useEffect(() => {
     if (!country) return;
     const controller = new AbortController();
@@ -189,13 +202,18 @@ export default function StreamingPicks() {
     return 0;
   });
   const selectedIds = new Set(selected.map(provider => provider.provider_id));
-  const popular = [...providers].sort((a, b) => (a.display_priority ?? 999) - (b.display_priority ?? 999)).slice(0, 8);
-  const tiles = [...new Map([...popular, ...selected].map(provider => [provider.provider_id, provider])).values()];
+  function priority(provider: StreamingProvider) {
+    const index = featuredServices.indexOf(provider.provider_name);
+    return index === -1 ? featuredServices.length : index;
+  }
+  const popular = [...(managed && !managed.error ? managed.providers : providers)].sort((a, b) =>
+    priority(a) - priority(b) || (a.display_priority ?? 999) - (b.display_priority ?? 999)).slice(0, 5);
+  const tiles = prefs?.customized || selected.length ? selected : popular;
   const error = regional?.error || activeWatchlist?.error || current?.error;
   const loading = !error && !needsServices && (!current || !lookupReady || (watchlistOnly && !activeWatchlist));
   const selectedGenre = genres.find(option => option.id === genre);
   function setServices(ids: string[]) {
-    if (prefs) setPrefs({ ...prefs, services: ids });
+    if (prefs) setPrefs({ ...prefs, services: ids, customized: true });
     setPage(1);
   }
   function toggle(ids: string[], id: string) {
@@ -232,15 +250,19 @@ export default function StreamingPicks() {
           onClick={() => { setDraft(draft ? undefined : selected.map(provider => String(provider.provider_id))); setProviderSearch(""); }}>Manage Services</button>
       </div>
       <div id="manage-streaming-services" hidden={!draft}>
-        {draft && <div className="absolute right-0 top-11 z-50 w-[min(100%,24rem)] rounded-xl border border-slate-700 bg-background p-3 shadow-xl"
+        {draft && <div className="absolute right-0 top-11 z-[1000] w-[min(100%,24rem)] rounded-xl border border-slate-700 bg-background p-3 shadow-xl"
           onKeyDown={event => { if (event.key === "Escape") setDraft(undefined); }}>
           <input aria-label="Find a streaming service" placeholder="Find a service..." value={providerSearch} onChange={event => setProviderSearch(event.target.value)} className={`w-full ${control}`} />
           <div className="flex flex-wrap gap-3 py-2 text-sm text-yellow-300">
-            <button type="button" onClick={() => setDraft(providers.map(provider => String(provider.provider_id)))}>Select All</button>
+            <button type="button" disabled={!managed || Boolean(managed.error)} onClick={() => setDraft(managed?.providers.map(provider => String(provider.provider_id)) ?? [])}>Select All</button>
             <button type="button" onClick={() => setDraft([])}>Clear All</button>
           </div>
+          {!managed && <p role="status" className="py-2 text-sm text-slate-300">Checking movie catalogs…</p>}
+          {(managed?.error || managed?.incomplete) && <p role="status" className="py-2 text-sm text-amber-300">
+            {managed.error || "Some movie catalogs could not be checked."} <button type="button" className="underline" onClick={() => { setMovieProviders(undefined); setProviderRetry(value => value + 1); }}>Try again</button>
+          </p>}
           <div className="max-h-56 overflow-y-auto">
-            {providers.filter(provider => searchable(provider.provider_name).includes(searchable(providerSearch))).map(provider => {
+            {(managed?.providers ?? []).filter(provider => searchable(provider.provider_name).includes(searchable(providerSearch))).map(provider => {
               const id = String(provider.provider_id);
               return <label key={id} className="flex min-h-10 items-center gap-2 text-sm">
                 <input type="checkbox" className="accent-yellow-400" checked={draft.includes(id)} onChange={() => setDraft(toggle(draft, id))} />
@@ -248,7 +270,11 @@ export default function StreamingPicks() {
               </label>;
             })}
           </div>
-          <button type="button" className={`mt-2 ${primary}`} onClick={() => { setServices(draft); setDraft(undefined); }}>Apply</button>
+          <button type="button" disabled={!managed || Boolean(managed.error)} className={`mt-2 disabled:opacity-50 ${primary}`} onClick={() => {
+            const available = new Set(managed?.providers.map(provider => String(provider.provider_id)));
+            setServices(draft.filter(id => available.has(id)));
+            setDraft(undefined);
+          }}>Apply</button>
         </div>}
       </div>
       <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto py-1" aria-label="Streaming services">
