@@ -66,47 +66,12 @@ export default async function DiscoverPage({
 
   return (
     <main className="min-h-screen bg-background overflow-hidden text-foreground">
-      <section className="relative mx-auto max-w-[1500px] px-5 py-6 sm:px-8">
+      <section className="home-frame relative mx-auto max-w-[1500px] px-5 py-6 sm:px-8">
         <SiteHeader />
-
-        <section className="grid gap-5 py-7 sm:gap-8 sm:py-10 2xl:grid-cols-[minmax(0,0.88fr)_minmax(420px,0.92fr)] 2xl:items-center 2xl:gap-12 2xl:py-14">
-          <div className="min-w-0">
-            <div className="mb-4 inline-flex rounded-full border border-yellow-400/25 bg-yellow-400/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.14em] text-yellow-300 sm:mb-5 sm:px-4 sm:py-2 sm:text-xs sm:tracking-[0.18em]">
-              Movie Match
-            </div>
-            <h1 className="max-w-[18ch] text-3xl font-black leading-[0.98] text-white sm:text-6xl">
-              Find Personalized Movie Matches
-            </h1>
-            <p className="mt-3 max-w-2xl text-sm font-semibold leading-6 text-slate-300 sm:mt-5 sm:text-lg sm:leading-8">
-              Use PopScore Movie Match to discover new movies. Pick a genre,
-              choose your filters, and get personalized
-              movies that match your taste.
-            </p>
-          </div>
-
-          <div className="min-w-0 rounded-[1.5rem] border border-slate-800/80 bg-white/5 p-4 shadow-2xl shadow-black/40 sm:rounded-[2rem] sm:p-6 2xl:ml-auto 2xl:w-full 2xl:max-w-[760px]">
-            <div className="grid grid-cols-3 gap-2 sm:gap-4">
-              {["Choose Genre", "Get Movie Matches", "Rate & Refine"].map((step, index) => (
-                <div
-                  key={step}
-                  className="rounded-2xl border border-white/10 bg-black/35 p-3 text-center sm:p-5"
-                >
-                  <p className="text-2xl font-black text-yellow-300 sm:text-4xl">
-                    {index + 1}
-                  </p>
-                  <p className="mt-1 text-[10px] font-black uppercase tracking-[0.12em] text-slate-300 sm:mt-2 sm:text-sm sm:tracking-[0.16em]">
-                    {step}
-                  </p>
-                </div>
-              ))}
-            </div>
-            <p className="mt-4 text-center text-xs font-bold leading-5 text-slate-300 sm:mt-5 sm:text-sm sm:leading-6">
-              The same PopScore Movie Match flow, now outside the PopFile stats
-              page.
-            </p>
-          </div>
-        </section>
-
+        <header className="mb-5 pt-5 sm:pt-6">
+          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Movie <span className="text-yellow-400">Match</span></h1>
+          <p className="mt-1 text-sm text-slate-300 sm:text-base">Discover your next favorite movie, personalized to your taste.</p>
+        </header>
         <DiscoverClient
           initialGenre={initialGenre}
           hasRequestedGenre={Boolean(requestedGenre)}

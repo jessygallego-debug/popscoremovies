@@ -495,8 +495,7 @@ function personalizeRecommendations({
         second.totalRatings - first.totalRatings ||
         (second.popularity ?? 0) - (first.popularity ?? 0)
       );
-    })
-    .slice(0, RECOMMENDATION_LIMIT);
+    });
 }
 
 function fallbackRecommendations({
@@ -554,7 +553,6 @@ function fallbackRecommendations({
         (second.popularity ?? 0) - (first.popularity ?? 0)
       );
     })
-    .slice(0, RECOMMENDATION_LIMIT)
     .map((movie) => ({
       backdrop_path: movie.backdrop_path,
       explanation: movie.explanation,
@@ -575,6 +573,12 @@ function fallbackRecommendations({
 }
 
 export async function GET(request: NextRequest) {
+  const excludedIds = new Set((request.nextUrl.searchParams.get("exclude") ?? "").split(",")
+    .slice(0, CANDIDATE_LIMIT + 60).filter(id => /^[1-9]\d{0,9}$/.test(id)));
+  const batch = (ranked: DiscoveryRecommendation[]) => {
+    const available = ranked.filter(movie => !excludedIds.has(String(movie.id)));
+    return { movies: available.slice(0, RECOMMENDATION_LIMIT), hasMore: available.length > RECOMMENDATION_LIMIT };
+  };
   const genre = normalizeMovieFilterGenreKey(
     request.nextUrl.searchParams.get("genre")
   ) as MovieFilterGenreKey;
@@ -636,12 +640,12 @@ export async function GET(request: NextRequest) {
       highRatedCount: highRatedRows.length,
       message: ratingGenre ? FALLBACK_MESSAGE : "",
       mode: "fallback",
-      movies: fallbackRecommendations({
+      ...batch(fallbackRecommendations({
         aggregates,
         genre,
         movies: candidateMovies,
         preferredLanguage: movieLocalePreference.preferredLanguage,
-      }),
+      })),
     });
   }
 
@@ -651,13 +655,13 @@ export async function GET(request: NextRequest) {
     highRatedCount: highRatedRows.length,
     message: "",
     mode: "personalized",
-    movies: personalizeRecommendations({
+    ...batch(personalizeRecommendations({
       aggregates,
       genre: ratingGenre,
       movies: candidateMovies,
       preferredLanguage: movieLocalePreference.preferredLanguage,
       questions,
       tasteProfile,
-    }),
+    })),
   });
 }

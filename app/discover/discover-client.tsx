@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import AddToWatchlistButton from "@/app/components/add-to-watchlist-button";
+import { useEffect, useRef, useState } from "react";
+import GenreSelector from "@/app/components/genre-selector";
 import MobileFilterMenu from "@/app/components/mobile-filter-menu";
-import MoviePosterImage from "@/app/components/movie-poster-image";
 import { usePopFile } from "@/app/components/popfile-provider";
+import { useHomeScores } from "@/app/components/use-home-scores";
 import {
   FALLBACK_MOVIE_LANGUAGE,
   movieLanguageOptionsWithSelection,
@@ -14,700 +13,310 @@ import {
   normalizeMovieLanguage,
   normalizeMovieRegion,
 } from "@/lib/movie-locale";
-import {
-  MOVIE_FILTER_GENRES,
-  normalizeMovieFilterGenreKey,
-} from "@/lib/profile-config";
-import { updateProfileDiscoveryPreferences } from "@/lib/profile-store";
-import { MovieSummary, posterUrl } from "@/lib/tmdb";
-import { movieHref } from "@/lib/urls";
+import { MOVIE_FILTER_GENRES, normalizeMovieFilterGenreKey } from "@/lib/profile-config";
+import { updateProfileDiscoveryPreferences, type ProfileRecord } from "@/lib/profile-store";
+import MatchCard, { type MatchMovie } from "./match-card";
 
-const DISCOVERY_RECOMMENDATION_LIMIT = 10;
-const DISCOVERY_LANGUAGE_STORAGE_KEY = "popscore-discovery-movie-language";
-const DISCOVERY_REGION_STORAGE_KEY = "popscore-discovery-movie-region";
-const DISCOVERY_INTERNATIONAL_STORAGE_KEY =
-  "popscore-discovery-include-international";
-const DISCOVERY_MOVIE_ERA_STORAGE_KEY = "popscore-discovery-movie-era";
-const DISCOVERY_CUSTOM_YEAR_STORAGE_KEY = "popscore-discovery-custom-year";
-const DEFAULT_MOVIE_ERA = "1960";
-
-const movieEraOptions = [
+const batchSize = 10;
+const genreOptions = MOVIE_FILTER_GENRES.map(({ key, label }) => ({ id: key, name: label }));
+const eraOptions = [
   { label: "Any year", value: "any" },
-  { label: "1960s and newer", value: "1960" },
-  { label: "1970s and newer", value: "1970" },
-  { label: "1980s and newer", value: "1980" },
-  { label: "1990s and newer", value: "1990" },
-  { label: "2000s and newer", value: "2000" },
-  { label: "2010s and newer", value: "2010" },
-  { label: "2020s and newer", value: "2020" },
+  ...["1960", "1970", "1980", "1990", "2000", "2010", "2020"].map(value => ({ label: `${value}s and newer`, value })),
   { label: "Custom year", value: "custom" },
-] as const;
-
-type MovieEraValue = (typeof movieEraOptions)[number]["value"];
-
-function yearFromDate(releaseDate?: string | null) {
-  return releaseDate?.slice(0, 4) || "TBA";
-}
-
-type DiscoveryRecommendation = MovieSummary & {
-  explanation: string;
-  overallPopScore: number;
-  recommendationMode: "fallback" | "personalized";
-  tasteMatchScore: number;
-  totalRatings: number;
+];
+const storage = {
+  era: "popscore-discovery-movie-era",
+  customYear: "popscore-discovery-custom-year",
+  language: "popscore-discovery-movie-language",
+  region: "popscore-discovery-movie-region",
+  international: "popscore-discovery-include-international",
+};
+const primary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-yellow-400 px-5 text-sm font-bold text-slate-950 hover:bg-yellow-300 disabled:opacity-60";
+const secondary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/20 px-4 text-sm font-bold hover:border-yellow-400 hover:text-yellow-300";
+const grid = "grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5";
+const filterMenu = {
+  className: "relative min-w-0",
+  labelClassName: "mb-1 block text-xs font-bold text-slate-200",
+  summaryClassName: "flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl border border-white/20 bg-background px-3 text-sm text-slate-100 hover:border-yellow-400 focus-visible:outline-2 focus-visible:outline-yellow-400 [&::-webkit-details-marker]:hidden",
 };
 
-type RecommendationResponse = {
-  highRatedCount: number;
-  message: string;
-  mode: "fallback" | "personalized";
-  movies: DiscoveryRecommendation[];
-};
+type Preferences = { era: string; customYear: string; language: string; region: string; international: boolean };
+type Recommendations = { movies: MatchMovie[]; hasMore?: boolean; mode: "fallback" | "personalized"; message?: string };
+type Result = Recommendations & { key: string; error?: string };
 
-function limitRecommendations(movies: DiscoveryRecommendation[]) {
-  const seenMovieIds = new Set<number>();
-
-  return movies
-    .filter((movie) => {
-      if (seenMovieIds.has(movie.id)) {
-        return false;
-      }
-
-      seenMovieIds.add(movie.id);
-      return true;
-    })
-    .slice(0, DISCOVERY_RECOMMENDATION_LIMIT);
+function defaults(): Preferences {
+  const locale = movieLocalePartsFromTag(navigator.languages?.[0] ?? navigator.language);
+  return { era: "1960", customYear: "", language: locale.language || FALLBACK_MOVIE_LANGUAGE, region: locale.region, international: false };
 }
 
-function DiscoveryPoster({ movie }: { movie: DiscoveryRecommendation }) {
-  const poster = posterUrl(movie.poster_path);
-
-  return (
-    <MoviePosterImage
-      src={poster}
-      alt={`${movie.title} recommended movie on PopScore`}
-      sizes="(min-width: 1280px) 20vw, (min-width: 768px) 33vw, 50vw"
-      className="object-cover transition duration-500 group-hover:scale-105"
-      fallbackMovieId={String(movie.id)}
-    />
-  );
+function validYear(value?: string | null) {
+  const year = value?.trim() ?? "";
+  return /^\d{4}$/.test(year) && Number(year) >= 1888 && Number(year) <= new Date().getFullYear() + 1 ? year : "";
 }
 
-type DiscoverClientProps = {
+function validEra(value?: string | null) {
+  return eraOptions.some(option => option.value === value) ? value : undefined;
+}
+
+function loadPreferences(profile: ProfileRecord | null): Preferences {
+  const preferred = defaults();
+  function read(key: keyof typeof storage) {
+    try { return localStorage.getItem(storage[key]); } catch { return null; }
+  }
+  const region = read("region");
+  return {
+    era: validEra(profile?.preferred_movie_era) ?? validEra(read("era")) ?? preferred.era,
+    customYear: validYear(profile?.preferred_movie_custom_year) || validYear(read("customYear")),
+    language: normalizeMovieLanguage(profile?.preferred_movie_language) || normalizeMovieLanguage(read("language")) || preferred.language,
+    region: normalizeMovieRegion(profile?.preferred_movie_region) || (region === null ? preferred.region : normalizeMovieRegion(region)),
+    international: profile?.include_international_movies ?? read("international") === "true",
+  };
+}
+
+function uniqueMovies(movies: MatchMovie[], exclude?: number) {
+  const seen = new Set<number>();
+  return movies.filter(movie => {
+    if (movie.id === exclude || seen.has(movie.id)) return false;
+    seen.add(movie.id);
+    return true;
+  });
+}
+
+async function getMatches(params: URLSearchParams, signal: AbortSignal): Promise<Recommendations> {
+  const response = await fetch(`/api/recommendations?${params}`, { signal });
+  const data = await response.json() as Recommendations;
+  if (!response.ok) throw new Error(data.message || "Could not load movie matches.");
+  return { ...data, movies: data.movies ?? [] };
+}
+
+export default function DiscoverClient({ hasRequestedGenre, initialGenre, recentlyRatedMovieId }: {
   hasRequestedGenre: boolean;
   initialGenre: string;
   recentlyRatedMovieId?: number;
-};
+}) {
+  const { user, profile, isLoading: profileLoading, setCachedProfile } = usePopFile();
+  const userKey = user?.id ?? "guest";
+  const [settings, setSettings] = useState<{ userKey: string; preferences: Preferences; genre: string }>();
+  const [draft, setDraft] = useState<Preferences>();
+  const [result, setResult] = useState<Result>();
+  const [moreError, setMoreError] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const initialized = useRef<string | undefined>(undefined);
+  const moreRequest = useRef<AbortController | null>(null);
+  const pendingSave = useRef<Promise<unknown>>(Promise.resolve());
+  const currentUserKey = useRef(userKey);
+  const filtersButton = useRef<HTMLButtonElement>(null);
 
-function discoveryReturnPathForGenre(genreKey: string) {
-  return `/discover?${new URLSearchParams({ genre: genreKey }).toString()}`;
-}
+  useEffect(() => { currentUserKey.current = userKey; }, [userKey]);
 
-function browserMovieLocalePreference() {
-  const browserLocale =
-    typeof navigator !== "undefined"
-      ? navigator.languages?.[0] ?? navigator.language
-      : "";
-  const browserPreference = movieLocalePartsFromTag(browserLocale);
+  useEffect(() => {
+    if (profileLoading || initialized.current === userKey) return;
+    let current = true;
+    queueMicrotask(() => {
+      if (!current) return;
+      initialized.current = userKey;
+      setSettings({
+        userKey,
+        preferences: loadPreferences(profile),
+        genre: hasRequestedGenre ? initialGenre : normalizeMovieFilterGenreKey(profile?.favorite_genre) || initialGenre,
+      });
+      setDraft(undefined);
+    });
+    return () => { current = false; };
+  }, [profileLoading, userKey, profile, hasRequestedGenre, initialGenre]);
 
-  return {
-    language: browserPreference.language || FALLBACK_MOVIE_LANGUAGE,
-    region: browserPreference.region,
-  };
-}
+  const active = settings?.userKey === userKey ? settings : undefined;
+  const genre = active?.genre ?? initialGenre;
+  const preferences = active?.preferences;
+  const genreLabel = genreOptions.find(option => option.id === genre)?.name ?? "Movie";
+  const query = new URLSearchParams({ genre });
+  if (user) query.set("userId", user.id);
+  if (preferences) {
+    query.set("preferredLanguage", preferences.language);
+    query.set("includeInternationalMovies", String(preferences.international));
+    if (preferences.region) query.set("preferredRegion", preferences.region);
+    const year = preferences.era === "custom" ? validYear(preferences.customYear) : preferences.era;
+    if (year && year !== "any") query.set("minReleaseYear", year);
+  }
+  if (recentlyRatedMovieId) query.set("exclude", String(recentlyRatedMovieId));
+  const queryKey = preferences ? query.toString() : "";
+  const requestKey = queryKey ? `${queryKey}|${retry}` : "";
+  const currentResult = result?.key === requestKey ? result : undefined;
+  const movies = currentResult?.movies ?? [];
+  const scores = useHomeScores(movies);
+  const summary = preferences ? [
+    preferences.era === "custom" ? `${preferences.customYear || "Custom year"} and newer` : eraOptions.find(option => option.value === preferences.era)?.label,
+    movieLanguageOptionsWithSelection(preferences.language).find(option => option.value === preferences.language)?.label,
+    movieRegionOptionsWithSelection(preferences.region).find(option => option.value === preferences.region)?.label,
+    preferences.international ? "Includes international movies" : null,
+  ].filter(Boolean).join(" · ") : "Loading preferences…";
 
-function isMovieEraValue(value?: string | null): value is MovieEraValue {
-  return movieEraOptions.some((option) => option.value === value);
-}
+  useEffect(() => {
+    if (!queryKey) return;
+    const controller = new AbortController();
+    void getMatches(new URLSearchParams(queryKey), controller.signal).then(data => {
+      if (!controller.signal.aborted) {
+        setResult({ ...data, key: requestKey, movies: uniqueMovies(data.movies, recentlyRatedMovieId).slice(0, batchSize) });
+      }
+    }).catch((error: Error) => {
+      if (!controller.signal.aborted) setResult({ key: requestKey, movies: [], mode: "fallback", error: error.message });
+    });
+    return () => {
+      controller.abort();
+      moreRequest.current?.abort();
+      moreRequest.current = null;
+    };
+  }, [queryKey, requestKey, recentlyRatedMovieId]);
 
-function normalizeCustomYear(value?: string | null) {
-  const year = value?.trim() ?? "";
-
-  if (!/^\d{4}$/.test(year)) {
-    return "";
+  function changeGenre(next?: string) {
+    if (!active || !next || next === genre) return;
+    setResult(undefined);
+    setLoadingMore(false);
+    setMoreError("");
+    setSettings({ ...active, genre: next });
   }
 
-  const yearNumber = Number(year);
-  const nextYear = new Date().getFullYear() + 1;
+  function apply(next: Preferences) {
+    if (!active) return;
+    setDraft(undefined);
+    filtersButton.current?.focus();
+    if (JSON.stringify(next) === JSON.stringify(active.preferences)) return;
+    setLoadingMore(false);
+    setMoreError("");
+    setSettings({ ...active, preferences: next });
+    try {
+      localStorage.setItem(storage.era, next.era);
+      localStorage.setItem(storage.customYear, next.customYear);
+      localStorage.setItem(storage.language, next.language);
+      localStorage.setItem(storage.region, next.region || "none");
+      localStorage.setItem(storage.international, String(next.international));
+    } catch {
+      // The applied preferences remain usable for this visit.
+    }
+    if (user) {
+      pendingSave.current = pendingSave.current.then(() => currentUserKey.current === user.id ? updateProfileDiscoveryPreferences({
+        preferredMovieEra: next.era,
+        preferredMovieCustomYear: next.customYear || null,
+        preferredMovieLanguage: next.language,
+        preferredMovieRegion: next.region || null,
+        includeInternationalMovies: next.international,
+      }) : null).then(saved => {
+        if (saved?.user_id === user.id && currentUserKey.current === user.id) setCachedProfile(saved);
+      }).catch(() => {});
+    }
+  }
 
-  return yearNumber >= 1888 && yearNumber <= nextYear ? year : "";
-}
-
-export default function DiscoverClient({
-  hasRequestedGenre,
-  initialGenre,
-  recentlyRatedMovieId,
-}: DiscoverClientProps) {
-  const {
-    isLoading: isProfileLoading,
-    profile,
-    setCachedProfile,
-    user,
-  } = usePopFile();
-  const [genre, setGenre] = useState(initialGenre);
-  const [movieEra, setMovieEra] = useState<MovieEraValue>(DEFAULT_MOVIE_ERA);
-  const [customYear, setCustomYear] = useState("");
-  const [preferredLanguage, setPreferredLanguage] = useState(
-    FALLBACK_MOVIE_LANGUAGE
-  );
-  const [preferredRegion, setPreferredRegion] = useState("");
-  const [includeInternationalMovies, setIncludeInternationalMovies] =
-    useState(false);
-  const [movies, setMovies] = useState<DiscoveryRecommendation[]>([]);
-  const [userId, setUserId] = useState<string | null>(null);
-  const [isLoadingMovies, setIsLoadingMovies] = useState(true);
-  const [isLoadingPreferences, setIsLoadingPreferences] = useState(true);
-  const [isLoadingUser, setIsLoadingUser] = useState(true);
-  const [recommendationMessage, setRecommendationMessage] = useState("");
-  const [recommendationMode, setRecommendationMode] =
-    useState<RecommendationResponse["mode"]>("fallback");
-  const [status, setStatus] = useState("");
-  const loadedPreferenceUserIdRef = useRef<string | null>(null);
-  const hasUserChangedGenreRef = useRef(false);
-
-  const saveProfileDiscoveryPreferences = useCallback(
-    (preferences: Parameters<typeof updateProfileDiscoveryPreferences>[0]) => {
-      if (!user) {
+  async function findMore() {
+    if (!currentResult || currentResult.hasMore === false || moreRequest.current) return;
+    const controller = new AbortController();
+    moreRequest.current = controller;
+    setLoadingMore(true);
+    setMoreError("");
+    const params = new URLSearchParams(queryKey);
+    params.set("exclude", [...movies.map(movie => movie.id), ...(recentlyRatedMovieId ? [recentlyRatedMovieId] : [])].join(","));
+    try {
+      const data = await getMatches(params, controller.signal);
+      if (controller.signal.aborted) return;
+      const existingIds = new Set(movies.map(movie => movie.id));
+      const next = uniqueMovies(data.movies, recentlyRatedMovieId).filter(movie => !existingIds.has(movie.id)).slice(0, batchSize);
+      if (data.mode !== currentResult.mode) {
+        setMoreError("Your movie matches changed. Refresh to see the latest picks.");
         return;
       }
-
-      updateProfileDiscoveryPreferences(preferences)
-        .then((nextProfile) => {
-          if (nextProfile) {
-            setCachedProfile(nextProfile);
-          }
-        })
-        .catch(() => {
-          // Browser storage remains the fallback if account-backed preferences
-          // cannot be saved yet.
-        });
-    },
-    [setCachedProfile, user]
-  );
-
-  const selectedGenre = useMemo(
-    () => MOVIE_FILTER_GENRES.find((nextGenre) => nextGenre.key === genre),
-    [genre]
-  );
-  const visibleMovies = useMemo(
-    () =>
-      limitRecommendations(
-        movies.filter((movie) => movie.id !== recentlyRatedMovieId)
-      ),
-    [movies, recentlyRatedMovieId]
-  );
-  const languageOptions = useMemo(
-    () =>
-      movieLanguageOptionsWithSelection(preferredLanguage).map((option) => ({
-        label: option.label,
-        value: option.value,
-      })),
-    [preferredLanguage]
-  );
-  const regionOptions = useMemo(
-    () =>
-      movieRegionOptionsWithSelection(preferredRegion).map((option) => ({
-        label: option.label,
-        value: option.value,
-      })),
-    [preferredRegion]
-  );
-  const minReleaseYear = useMemo(() => {
-    if (movieEra === "any") {
-      return "";
-    }
-
-    if (movieEra === "custom") {
-      return normalizeCustomYear(customYear);
-    }
-
-    return movieEra;
-  }, [customYear, movieEra]);
-  const handleGenreChange = (nextGenreKey: string) => {
-    hasUserChangedGenreRef.current = true;
-    if (genre === nextGenreKey) {
-      return;
-    }
-
-    setIsLoadingMovies(true);
-    setRecommendationMessage("");
-    setStatus("");
-    setGenre(nextGenreKey);
-  };
-  const handlePreferredLanguageChange = (nextLanguage: string) => {
-    const normalizedLanguage =
-      normalizeMovieLanguage(nextLanguage) || FALLBACK_MOVIE_LANGUAGE;
-
-    setIsLoadingMovies(true);
-    setRecommendationMessage("");
-    setStatus("");
-    setPreferredLanguage(normalizedLanguage);
-    window.localStorage.setItem(
-      DISCOVERY_LANGUAGE_STORAGE_KEY,
-      normalizedLanguage
-    );
-    saveProfileDiscoveryPreferences({
-      preferredMovieLanguage: normalizedLanguage,
-    });
-  };
-  const handlePreferredRegionChange = (nextRegion: string) => {
-    const normalizedRegion = normalizeMovieRegion(nextRegion);
-
-    setIsLoadingMovies(true);
-    setRecommendationMessage("");
-    setStatus("");
-    setPreferredRegion(normalizedRegion);
-    window.localStorage.setItem(
-      DISCOVERY_REGION_STORAGE_KEY,
-      normalizedRegion || "none"
-    );
-    saveProfileDiscoveryPreferences({
-      preferredMovieRegion: normalizedRegion || null,
-    });
-  };
-  const handleMovieEraChange = (nextMovieEra: string) => {
-    if (!isMovieEraValue(nextMovieEra)) {
-      return;
-    }
-
-    setIsLoadingMovies(true);
-    setRecommendationMessage("");
-    setStatus("");
-    setMovieEra(nextMovieEra);
-    window.localStorage.setItem(DISCOVERY_MOVIE_ERA_STORAGE_KEY, nextMovieEra);
-    saveProfileDiscoveryPreferences({
-      preferredMovieEra: nextMovieEra,
-    });
-  };
-  const handleCustomYearChange = (nextYear: string) => {
-    const numbersOnly = nextYear.replace(/\D/g, "").slice(0, 4);
-
-    setCustomYear(numbersOnly);
-    window.localStorage.setItem(DISCOVERY_CUSTOM_YEAR_STORAGE_KEY, numbersOnly);
-    saveProfileDiscoveryPreferences({
-      preferredMovieCustomYear: normalizeCustomYear(numbersOnly) || null,
-    });
-
-    if (movieEra === "custom") {
-      setIsLoadingMovies(true);
-      setRecommendationMessage("");
-      setStatus("");
-    }
-  };
-  const handleInternationalToggle = (isIncluded: boolean) => {
-    setIsLoadingMovies(true);
-    setRecommendationMessage("");
-    setStatus("");
-    setIncludeInternationalMovies(isIncluded);
-    window.localStorage.setItem(
-      DISCOVERY_INTERNATIONAL_STORAGE_KEY,
-      String(isIncluded)
-    );
-    saveProfileDiscoveryPreferences({
-      includeInternationalMovies: isIncluded,
-    });
-  };
-
-  useEffect(() => {
-    if (isProfileLoading) {
-      return;
-    }
-
-    const preferenceUserKey = user?.id ?? "guest";
-
-    if (loadedPreferenceUserIdRef.current === preferenceUserKey) {
-      return;
-    }
-
-    let isCurrent = true;
-
-    Promise.resolve().then(() => {
-      if (!isCurrent) {
-        return;
+      setResult({ ...currentResult, movies: [...movies, ...next], hasMore: next.length > 0 && (data.hasMore ?? next.length === batchSize) });
+    } catch (error) {
+      if (!controller.signal.aborted) setMoreError(error instanceof Error ? error.message : "Could not load more matches.");
+    } finally {
+      if (moreRequest.current === controller) {
+        moreRequest.current = null;
+        setLoadingMore(false);
       }
-
-      loadedPreferenceUserIdRef.current = preferenceUserKey;
-      try {
-        const browserPreference = browserMovieLocalePreference();
-        const storedLanguage = normalizeMovieLanguage(
-          window.localStorage.getItem(DISCOVERY_LANGUAGE_STORAGE_KEY)
-        );
-        const storedRegionValue = window.localStorage.getItem(
-          DISCOVERY_REGION_STORAGE_KEY
-        );
-        const hasStoredRegion = storedRegionValue !== null;
-        const storedRegion =
-          storedRegionValue === "none"
-            ? ""
-            : normalizeMovieRegion(storedRegionValue);
-        const storedInternational = window.localStorage.getItem(
-          DISCOVERY_INTERNATIONAL_STORAGE_KEY
-        );
-        const storedMovieEra = window.localStorage.getItem(
-          DISCOVERY_MOVIE_ERA_STORAGE_KEY
-        );
-        const storedCustomYear = normalizeCustomYear(
-          window.localStorage.getItem(DISCOVERY_CUSTOM_YEAR_STORAGE_KEY)
-        );
-        const profileLanguage = normalizeMovieLanguage(
-          profile?.preferred_movie_language
-        );
-        const profileRegion = normalizeMovieRegion(
-          profile?.preferred_movie_region
-        );
-        const profileMovieEra = isMovieEraValue(profile?.preferred_movie_era)
-          ? profile.preferred_movie_era
-          : null;
-        const profileCustomYear = normalizeCustomYear(
-          profile?.preferred_movie_custom_year
-        );
-
-        if (!hasRequestedGenre && !hasUserChangedGenreRef.current) {
-          setGenre(
-            normalizeMovieFilterGenreKey(profile?.favorite_genre) ||
-              initialGenre
-          );
-        }
-        setUserId(user?.id ?? null);
-        setPreferredLanguage(
-          profileLanguage ||
-            storedLanguage ||
-            browserPreference.language ||
-            FALLBACK_MOVIE_LANGUAGE
-        );
-        setPreferredRegion(
-          profileRegion ||
-            (hasStoredRegion ? storedRegion : browserPreference.region)
-        );
-        setIncludeInternationalMovies(
-          profile?.include_international_movies ?? storedInternational === "true"
-        );
-        setMovieEra(
-          profileMovieEra ??
-            (isMovieEraValue(storedMovieEra)
-              ? storedMovieEra
-              : DEFAULT_MOVIE_ERA)
-        );
-        setCustomYear(profileCustomYear || storedCustomYear);
-        setIsLoadingPreferences(false);
-        setIsLoadingUser(false);
-      } catch (error) {
-        const browserPreference = browserMovieLocalePreference();
-
-        setPreferredLanguage(
-          browserPreference.language || FALLBACK_MOVIE_LANGUAGE
-        );
-        setPreferredRegion(browserPreference.region);
-        setMovieEra(DEFAULT_MOVIE_ERA);
-        setStatus(error instanceof Error ? error.message : "");
-        setIsLoadingPreferences(false);
-        setIsLoadingUser(false);
-      }
-    });
-
-    return () => {
-      isCurrent = false;
-    };
-  }, [hasRequestedGenre, initialGenre, isProfileLoading, profile, user]);
-
-  useEffect(() => {
-    let isCurrent = true;
-    const params = new URLSearchParams({ genre });
-
-    if (isLoadingUser || isLoadingPreferences) {
-      return () => {
-        isCurrent = false;
-      };
     }
+  }
 
-    if (userId) {
-      params.set("userId", userId);
-    }
-
-    params.set("preferredLanguage", preferredLanguage);
-    params.set("includeInternationalMovies", String(includeInternationalMovies));
-
-    if (minReleaseYear) {
-      params.set("minReleaseYear", minReleaseYear);
-    }
-
-    if (preferredRegion) {
-      params.set("preferredRegion", preferredRegion);
-    }
-
-    fetch(`/api/recommendations?${params.toString()}`)
-      .then((response) => response.json())
-      .then((data: RecommendationResponse) => {
-        if (!isCurrent) {
-          return;
-        }
-
-        setMovies(limitRecommendations(data.movies ?? []));
-        setRecommendationMessage(data.message ?? "");
-        setRecommendationMode(data.mode ?? "fallback");
-        setStatus("");
-      })
-      .catch((error: Error) => {
-        if (!isCurrent) {
-          return;
-        }
-
-        setMovies([]);
-        setRecommendationMessage("");
-        setStatus(error.message);
-      })
-      .finally(() => {
-        if (isCurrent) {
-          setIsLoadingMovies(false);
-        }
-      });
-
-    return () => {
-      isCurrent = false;
-    };
-  }, [
-    genre,
-    includeInternationalMovies,
-    isLoadingPreferences,
-    isLoadingUser,
-    minReleaseYear,
-    preferredLanguage,
-    preferredRegion,
-    userId,
-  ]);
-
+  const today = new Date().toISOString().slice(0, 10);
+  const personalized = currentResult?.mode === "personalized";
   return (
-    <section className="space-y-5 sm:space-y-6">
-      <div className="relative z-[250] overflow-visible rounded-[1.5rem] border border-slate-800/80 bg-slate-950/65 p-4 shadow-2xl shadow-black/30 backdrop-blur sm:rounded-[1.75rem] sm:p-5">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3 sm:mb-5 sm:gap-4">
-          <div>
-            <h2 className="text-xl font-black text-white sm:text-3xl">
-              Explore Movies by Genre
-            </h2>
-            <p className="mt-1 text-xs font-semibold text-slate-400 sm:mt-2 sm:text-sm">
-              Pick a lane and find movies that fit your mood.
-            </p>
+    <div className="space-y-5">
+      <section>
+        <h2 className="mb-2 text-lg font-bold">What are you in the mood for?</h2>
+        <GenreSelector active={genre} genres={genreOptions} onSelect={changeGenre} includeAllMovies={false}
+          toolbarClassName="flex items-center gap-3" afterToggle={<span className="text-sm font-bold text-yellow-300">{genreLabel}</span>} />
+      </section>
+
+      <section className="border-y border-white/10 py-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-sm font-bold">Your preferences</h2>
+            <p className="mt-1 text-xs text-slate-300">{summary}</p>
           </div>
-          {isLoadingUser ? (
-            <p className="text-xs font-bold text-slate-400 sm:text-sm">
-              Checking your PopScore taste...
-            </p>
-          ) : null}
+          <button ref={filtersButton} type="button" aria-expanded={Boolean(draft)} aria-controls="movie-match-filters" disabled={!preferences}
+            onClick={() => setDraft(draft ? undefined : preferences)} className={`shrink-0 ${secondary}`}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="size-4"><path d="M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-6 0v6" /></svg>
+            Filters <span aria-hidden="true" className={`motion-safe:transition-transform ${draft ? "rotate-180" : ""}`}>⌄</span>
+          </button>
         </div>
-
-        <MobileFilterMenu
-          label="Genre filter"
-          onSelect={handleGenreChange}
-          options={MOVIE_FILTER_GENRES.map((nextGenre) => ({
-            label: nextGenre.label,
-            value: nextGenre.key,
-          }))}
-          selectedValue={genre}
-        />
-
-        <div className="hidden gap-2 overflow-visible pb-1 md:grid md:grid-cols-5 md:gap-3 lg:grid-cols-8">
-          {MOVIE_FILTER_GENRES.map((nextGenre) => (
-            <button
-              key={nextGenre.key}
-              type="button"
-              onClick={() => handleGenreChange(nextGenre.key)}
-              className={`inline-flex min-h-9 w-full max-w-full items-center justify-center rounded-full border px-2 py-1.5 text-center text-[11px] font-black leading-tight transition sm:min-h-10 sm:px-3 sm:text-sm md:min-h-12 md:px-4 ${
-                genre === nextGenre.key
-                  ? "border-yellow-400/60 bg-yellow-400/10 text-yellow-300 shadow-inner shadow-black/20"
-                  : "border-slate-700 bg-slate-950 text-slate-300 hover:border-yellow-400 hover:text-yellow-300"
-              }`}
-            >
-              {nextGenre.label}
-            </button>
-          ))}
-          {MOVIE_FILTER_GENRES.length % 8 ? (
-            <span aria-hidden="true" className="hidden lg:block" />
-          ) : null}
-        </div>
-
-        <div className="mt-3 grid grid-cols-2 items-end gap-2 border-t border-slate-800 pt-3 md:grid-cols-[minmax(160px,1fr)_minmax(180px,1fr)_minmax(170px,1fr)_minmax(210px,auto)] md:gap-3">
-          <MobileFilterMenu
-            className="order-3 relative z-[430] w-full md:order-1"
-            label="Movie Era"
-            onSelect={handleMovieEraChange}
-            options={movieEraOptions.map((option) => ({
-              label: option.label,
-              value: option.value,
-            }))}
-            selectedValue={movieEra}
-            summaryClassName="flex min-h-10 w-full cursor-pointer list-none items-center justify-between gap-2 rounded-full border border-yellow-400/55 bg-[#020617] px-3 text-xs font-black text-yellow-300 shadow-inner shadow-black/30 outline-none transition hover:border-yellow-300 hover:bg-yellow-400/10 hover:text-yellow-200 sm:text-sm [&::-webkit-details-marker]:hidden"
-          />
-          <MobileFilterMenu
-            className="order-1 relative z-[420] w-full md:order-2"
-            label="Preferred Movie Language"
-            onSelect={handlePreferredLanguageChange}
-            options={languageOptions}
-            selectedValue={preferredLanguage}
-            summaryClassName="flex min-h-10 w-full cursor-pointer list-none items-center justify-between gap-2 rounded-full border border-yellow-400/55 bg-[#020617] px-3 text-xs font-black text-yellow-300 shadow-inner shadow-black/30 outline-none transition hover:border-yellow-300 hover:bg-yellow-400/10 hover:text-yellow-200 sm:text-sm [&::-webkit-details-marker]:hidden"
-          />
-          <MobileFilterMenu
-            className="order-2 relative z-[410] w-full md:order-3"
-            label="Preferred Region"
-            onSelect={handlePreferredRegionChange}
-            options={regionOptions}
-            selectedValue={preferredRegion}
-            summaryClassName="flex min-h-10 w-full cursor-pointer list-none items-center justify-between gap-2 rounded-full border border-yellow-400/55 bg-[#020617] px-3 text-xs font-black text-yellow-300 shadow-inner shadow-black/30 outline-none transition hover:border-yellow-300 hover:bg-yellow-400/10 hover:text-yellow-200 sm:text-sm [&::-webkit-details-marker]:hidden"
-          />
-
-          <label className="order-4 grid w-full gap-1.5 md:order-4">
-            <span className="mb-1 block text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">
-              International
-            </span>
-            <span className="flex h-10 min-h-10 w-full items-center gap-2 overflow-hidden rounded-full border border-slate-700 bg-black/30 px-2 text-[10px] font-black text-slate-200 transition hover:border-yellow-400/50 sm:px-3 sm:text-sm md:whitespace-nowrap md:text-xs lg:text-sm">
-              <input
-                type="checkbox"
-                checked={includeInternationalMovies}
-                onChange={(event) =>
-                  handleInternationalToggle(event.target.checked)
-                }
-                className="h-3.5 w-3.5 shrink-0 accent-yellow-400"
-              />
-              <span className="min-w-0 leading-[1.05]">
-                Include international movies
+        <div id="movie-match-filters" hidden={!draft}>
+          {draft && <div className="mt-4 grid gap-3 motion-safe:animate-[ratingInfoIn_160ms_ease-out] sm:grid-cols-2 lg:grid-cols-4">
+            <MobileFilterMenu {...filterMenu} ariaLabel="Release Era" label="Release Era" options={eraOptions} selectedValue={draft.era} onSelect={era => setDraft({ ...draft, era })} />
+            <MobileFilterMenu {...filterMenu} ariaLabel="Language" label="Language" options={movieLanguageOptionsWithSelection(draft.language).map(option => ({ ...option }))} selectedValue={draft.language} onSelect={language => setDraft({ ...draft, language })} />
+            <MobileFilterMenu {...filterMenu} ariaLabel="Region" label="Region" options={movieRegionOptionsWithSelection(draft.region).map(option => ({ ...option }))} selectedValue={draft.region} onSelect={region => setDraft({ ...draft, region })} />
+            <label className="min-w-0 text-xs font-bold text-slate-200">
+              International Movies
+              <span className="mt-1 flex min-h-11 items-center gap-2 rounded-xl border border-white/20 px-3 text-sm font-normal">
+                <input type="checkbox" checked={draft.international} onChange={event => setDraft({ ...draft, international: event.target.checked })} className="size-4 accent-yellow-400" /> Include international movies
               </span>
-            </span>
-          </label>
-
-          {movieEra === "custom" ? (
-            <label className="order-5 col-span-2 grid gap-1.5 md:col-span-1 md:col-start-1">
-              <span className="px-1 text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
-                Custom year
-              </span>
-              <input
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={4}
-                value={customYear}
-                onChange={(event) => handleCustomYearChange(event.target.value)}
-                placeholder="1955"
-                className="min-h-10 rounded-full border border-slate-700 bg-black/30 px-3 text-sm font-black text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-yellow-400/70"
-              />
             </label>
-          ) : null}
+            {draft.era === "custom" && <label className="grid gap-1 text-xs font-bold text-slate-200">
+              Custom year
+              <input inputMode="numeric" maxLength={4} value={draft.customYear} onChange={event => setDraft({ ...draft, customYear: event.target.value.replace(/\D/g, "") })}
+                className="min-h-11 rounded-xl border border-white/20 bg-background px-3 text-sm" />
+            </label>}
+            <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4">
+              <button type="button" disabled={draft.era === "custom" && !validYear(draft.customYear)} className={primary}
+                onClick={() => apply({ ...draft, customYear: validYear(draft.customYear) })}>Apply Filters</button>
+              <button type="button" className={secondary} onClick={() => setDraft(defaults())}>Reset Filters</button>
+            </div>
+          </div>}
         </div>
-      </div>
+      </section>
 
-      {status ? (
-        <div className="rounded-2xl border border-yellow-500/40 bg-yellow-400/10 p-4 text-sm font-bold text-yellow-100">
-          {status}
-        </div>
-      ) : null}
-
-      {!isLoadingMovies && recommendationMessage ? (
-        <div className="rounded-2xl border border-yellow-500/40 bg-yellow-400/10 p-4 text-sm font-bold text-yellow-100">
-          {recommendationMessage}
-        </div>
-      ) : null}
-
-      {isLoadingMovies ? (
-        <div className="rounded-[1.75rem] border border-slate-800/80 bg-slate-950/75 p-8 font-bold text-slate-300 shadow-2xl shadow-black/30">
-          Loading {selectedGenre?.label ?? "movie"} picks...
-        </div>
-      ) : null}
-
-      {!isLoadingMovies && visibleMovies.length === 0 ? (
-        <div className="rounded-[1.75rem] border border-slate-800/80 bg-slate-950/75 p-8 text-center shadow-2xl shadow-black/30">
-          <h2 className="text-2xl font-black text-white">
-            No new picks here yet
-          </h2>
-          <p className="mx-auto mt-3 max-w-xl text-sm font-semibold leading-6 text-slate-400">
-            Try another genre, adjust the movie era, change your movie
-            language, or include international movies.
-          </p>
-        </div>
-      ) : null}
-
-      {!isLoadingMovies && visibleMovies.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {!currentResult ? <div role="status" aria-label="Loading movie matches" className={grid}>
+        {Array.from({ length: 5 }, (_, index) => <div key={index} aria-hidden="true" className="aspect-[2/3] rounded-xl bg-white/5 motion-safe:animate-pulse" />)}
+      </div> : currentResult.error ? <div role="alert" className="text-sm text-amber-300">
+        {currentResult.error} <button type="button" className="font-bold underline" onClick={() => setRetry(value => value + 1)}>Try again</button>
+      </div> : !movies.length ? <section className="py-4">
+        <h2 className="text-xl font-bold">No matches found</h2>
+        <p className="mt-1 text-sm text-slate-300">Try adjusting your filters or selecting another genre.</p>
+        <button type="button" className={`mt-3 ${secondary}`} onClick={() => { setDraft(preferences); filtersButton.current?.focus(); }}>Adjust Filters</button>
+      </section> : <>
+        <header className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-yellow-300 sm:text-xs sm:tracking-[0.22em]">
-              {recommendationMode === "personalized"
-                ? "Movie Match Picks"
-                : "Popular Genre Picks"}
-            </p>
-            <h2 className="mt-1 text-xl font-black text-white sm:text-2xl">
-              {visibleMovies.length} {selectedGenre?.label ?? "Movie"} movie matches
-              based on your ratings
-            </h2>
+            <h2 className="text-xl font-extrabold sm:text-2xl">{personalized ? `Your ${genreLabel} Matches` : `Popular ${genreLabel} Picks`}</h2>
+            <p className="mt-1 text-sm text-slate-300">{personalized
+              ? currentResult.message || "Personalized to your movie taste."
+              : "Rate more movies to improve your personalized matches."}</p>
           </div>
+          <p aria-live="polite" className="shrink-0 pt-1 text-xs text-slate-300">{movies.length} {movies.length === 1 ? "movie" : "movies"}</p>
+        </header>
+        <div className={grid}>
+          {movies.map(movie => <MatchCard key={movie.id} movie={movie} score={scores[movie.id]} genre={genre} genreLabel={genreLabel} today={today} />)}
         </div>
-      ) : null}
-
-      <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
-        {visibleMovies.map((movie) => {
-          const discoveryReturnPath = discoveryReturnPathForGenre(genre);
-          const detailsParams = new URLSearchParams({
-            returnTo: discoveryReturnPath,
-          });
-          const detailsHref = `${movieHref(movie)}?${detailsParams.toString()}`;
-          const rateParams = new URLSearchParams({
-            from: "discover",
-            genre,
-            movie: String(movie.id),
-            returnTo: discoveryReturnPath,
-          });
-          const rateHref = `/rate?${rateParams.toString()}`;
-
-          return (
-            <article
-              key={movie.id}
-              className="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-950/85 p-3 shadow-xl shadow-black/30 transition duration-300 hover:-translate-y-1 hover:border-yellow-400/50 hover:shadow-yellow-400/10 sm:rounded-[1.5rem] sm:p-4"
-            >
-              <div className="relative">
-                <Link href={detailsHref} className="block">
-                  <div className="relative aspect-[2/3] overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-xl shadow-black/30 sm:rounded-[1.35rem]">
-                    <DiscoveryPoster movie={movie} />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
-                    <span
-                      aria-label={movie.totalRatings > 0 ? `PopScore: ${movie.overallPopScore}%` : "Not rated yet"}
-                      className="absolute left-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border-2 border-yellow-400 bg-black/70 text-sm font-black text-white shadow-lg shadow-yellow-400/20 sm:left-4 sm:top-4"
-                    >
-                      {movie.totalRatings > 0 ? movie.overallPopScore : "NR"}
-                    </span>
-                  </div>
-                </Link>
-                <AddToWatchlistButton
-                  movie={{
-                    genre: selectedGenre?.key,
-                    genreNames: selectedGenre ? [selectedGenre.label] : [],
-                    movieId: String(movie.id),
-                    movieTitle: movie.title,
-                    posterPath: movie.poster_path,
-                    releaseDate: movie.release_date,
-                  }}
-                  variant="poster"
-                />
-              </div>
-              <div className="flex flex-1 flex-col pt-3 sm:pt-4">
-                <div className="flex min-w-0 items-center justify-between gap-1 sm:gap-2">
-                  <p className="min-w-0 truncate text-[10px] font-bold text-slate-400 sm:text-sm">
-                    {selectedGenre?.label ?? "Movie"} ·{" "}
-                    {yearFromDate(movie.release_date)}
-                  </p>
-                  <span className="shrink-0 whitespace-nowrap rounded-full border border-yellow-300/60 bg-black/75 px-1.5 text-[9px] font-black leading-4 text-yellow-200 sm:px-2 sm:text-[11px] sm:leading-5">
-                    {movie.tasteMatchScore}% Match
-                  </span>
-                </div>
-
-                <div className="mt-auto grid gap-2 pt-3 sm:pt-4">
-                  <Link
-                    href={rateHref}
-                    className="inline-flex min-h-10 items-center justify-center rounded-2xl bg-yellow-400 px-3 text-xs font-black text-black shadow-lg shadow-yellow-400/20 transition hover:bg-yellow-300 sm:min-h-11 sm:px-4 sm:text-sm"
-                  >
-                    Rate Now
-                  </Link>
-                </div>
-              </div>
-            </article>
-          );
-        })}
-      </div>
-    </section>
+        <section className="border-t border-white/10 pt-5">
+          {currentResult.hasMore === false ? <>
+            <h2 className="text-lg font-bold">You&apos;ve explored all your current matches.</h2>
+            <p className="mt-1 text-sm text-slate-300">Try adjusting your filters or selecting another genre to discover more movies.</p>
+          </> : <>
+            <h2 className="text-lg font-bold">Still looking for the perfect movie?</h2>
+            <p className="mt-1 text-sm text-slate-300">Discover more movies that match your taste.</p>
+            <button type="button" onClick={() => void findMore()} disabled={loadingMore} className={`mt-3 ${primary}`}>
+              <span aria-hidden="true">↻</span> {loadingMore ? "Finding more matches…" : "Find More Matches"}
+            </button>
+            {moreError && <p role="alert" className="mt-2 text-sm text-amber-300">{moreError}</p>}
+          </>}
+        </section>
+      </>}
+    </div>
   );
 }

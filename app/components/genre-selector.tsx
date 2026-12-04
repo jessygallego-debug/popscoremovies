@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { MOVIE_GENRE_FILTERS } from "@/lib/tmdb";
 
-export default function GenreSelector({ active, genres = MOVIE_GENRE_FILTERS, hrefForGenre, onSelect, beforeToggle, afterToggle, className, toolbarClassName }: {
+export default function GenreSelector({ active, genres = MOVIE_GENRE_FILTERS, hrefForGenre, onSelect, beforeToggle, afterToggle, className, toolbarClassName, includeAllMovies = true }: {
   active?: string;
   genres?: readonly { id: string; name: string }[];
   hrefForGenre?: (id?: string) => string;
@@ -13,6 +13,7 @@ export default function GenreSelector({ active, genres = MOVIE_GENRE_FILTERS, hr
   afterToggle?: ReactNode;
   className?: string;
   toolbarClassName?: string;
+  includeAllMovies?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
@@ -29,7 +30,7 @@ export default function GenreSelector({ active, genres = MOVIE_GENRE_FILTERS, hr
       </div>
       <div id={menuId} hidden={!open} className="mt-3">
         <div className="flex flex-wrap gap-2">
-          {[{ id: "", name: "All Movies" }, ...genres].map(({ id, name }) => {
+          {(includeAllMovies ? [{ id: "", name: "All Movies" }, ...genres] : genres).map(({ id, name }) => {
             const value = id || undefined;
             const selected = value === active;
             const style = `inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm font-bold ${selected ? "border-yellow-400 bg-yellow-400 text-slate-950" : "border-white/15 text-slate-200 hover:border-yellow-400 hover:text-yellow-300"}`;
