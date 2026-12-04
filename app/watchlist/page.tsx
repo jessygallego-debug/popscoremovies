@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import SiteHeader from "@/app/components/site-header";
+import ScrollMemory from "@/app/components/scroll-memory";
 import WatchlistClient from "@/app/watchlist/watchlist-client";
 
 export const metadata: Metadata = {
@@ -14,44 +15,9 @@ export const metadata: Metadata = {
 export default function WatchlistPage() {
   return (
     <main className="min-h-screen bg-background overflow-hidden text-foreground">
-      <section className="relative mx-auto max-w-[1500px] px-5 py-6 sm:px-8">
+      <ScrollMemory />
+      <section className="home-frame relative mx-auto max-w-[1500px] px-5 py-6 sm:px-8">
         <SiteHeader />
-
-        <section className="grid gap-5 py-7 sm:gap-8 sm:py-10 lg:grid-cols-[minmax(360px,0.72fr)_minmax(420px,1fr)] lg:items-center lg:py-14">
-          <div>
-            <div className="mb-4 inline-flex rounded-full border border-yellow-400/25 bg-yellow-400/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.14em] text-yellow-300 sm:mb-5 sm:px-4 sm:py-2 sm:text-xs sm:tracking-[0.18em]">
-              Movies saved for later
-            </div>
-            <h1 className="max-w-3xl text-3xl font-black leading-[0.98] text-white sm:text-6xl xl:text-7xl">
-              Your PopScore Watchlist
-            </h1>
-            <p className="mt-3 max-w-2xl text-sm font-semibold leading-6 text-slate-300 sm:mt-5 sm:text-lg sm:leading-8">
-              Keep track of the movies you want to rate next, then jump straight
-              into the PopScore flow when you are ready.
-            </p>
-          </div>
-
-          <div className="rounded-[1.5rem] border border-slate-800/80 bg-white/5 p-4 shadow-2xl shadow-black/40 sm:rounded-[2rem] sm:p-6">
-            <div className="grid grid-cols-3 gap-2 sm:gap-4">
-              {["Save", "Rate", "React"].map((step, index) => (
-                <div
-                  key={step}
-                  className="rounded-2xl border border-white/10 bg-black/35 p-3 text-center sm:p-5"
-                >
-                  <p className="text-2xl font-black text-yellow-300 sm:text-4xl">
-                    {index + 1}
-                  </p>
-                  <p className="mt-1 text-[10px] font-black uppercase tracking-[0.12em] text-slate-300 sm:mt-2 sm:text-sm sm:tracking-[0.16em]">
-                    {step}
-                  </p>
-                </div>
-              ))}
-            </div>
-            <p className="mt-4 text-center text-xs font-bold leading-5 text-slate-300 sm:mt-5 sm:text-sm sm:leading-6">
-              A cleaner home for your saved movies, separate from PopFile stats.
-            </p>
-          </div>
-        </section>
 
         <WatchlistClient />
       </section>

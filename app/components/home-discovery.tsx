@@ -6,12 +6,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import HomeMovieCard, { type HomeScore } from "@/app/components/home-movie-card";
 import { HomeShelf } from "@/app/components/home-shelf";
 import { HomeExtras } from "@/app/components/home-extras";
+import GenreSelector from "@/app/components/genre-selector";
 import MovieSearch from "@/app/components/movie-search";
 import { usePopFile } from "@/app/components/popfile-provider";
 import { subscribeToPopScoreUpdates } from "@/lib/popscore-store";
 import { useHomeScores } from "@/app/components/use-home-scores";
 import { getUserRatings } from "@/lib/profile-store";
-import { MOVIE_GENRE_FILTERS, type MovieSummary } from "@/lib/tmdb";
+import type { MovieSummary } from "@/lib/tmdb";
 import "./home-discovery.css";
 
 const heroFont = localFont({ src: "../../public/fonts/manrope-extrabold.ttf", weight: "800", display: "swap" });
@@ -25,41 +26,20 @@ const features = [
 const outline = "inline-flex min-h-11 items-center justify-center rounded-full border border-white/20 px-5 text-sm font-bold hover:border-yellow-400 hover:text-yellow-300";
 
 function GenreNavigation({ active, query, search, topRated, totals }: { active?: string; query: string; search?: ReactNode; topRated: boolean; totals?: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  function pill(name: string, id?: string) {
-    const selected = id === active;
-    const params = new URLSearchParams();
-    if (topRated) params.set("view", "top-rated");
-    if (query) params.set("query", query);
-    if (id) params.set("genre", id);
-    const href = params.size ? `/?${params}#trending` : "/#trending";
-    return <Link key={id ?? "all"} href={href} prefetch={false} onClick={() => setOpen(false)}
-      aria-current={selected ? "true" : undefined}
-      className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm font-bold ${selected ? "border-yellow-400 bg-yellow-400 text-slate-950" : "border-white/15 text-slate-200 hover:border-yellow-400 hover:text-yellow-300"}`}>
-      {name}
-    </Link>;
-  }
-
   return (
-    <nav aria-label="Filter movies by genre" className={search ? "mb-6 lg:mb-4" : "mb-6"}>
-      <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 lg:gap-x-0 ${search ? "lg:grid-cols-[1fr_minmax(0,36rem)_1fr]" : "lg:flex lg:justify-between"}`}>
-        {search && <div className="col-span-2 mx-auto w-full max-w-xl py-5 sm:py-6 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:py-0">{search}</div>}
-        <button type="button" aria-expanded={open} aria-controls="home-all-genres" onClick={() => setOpen(!open)}
-          className="min-h-11 justify-self-start whitespace-nowrap rounded-full border border-white/15 px-2.5 text-xs font-bold text-slate-200 hover:border-yellow-400 hover:text-yellow-300 sm:px-3 sm:text-sm lg:col-start-1 lg:row-start-1">
-          All Genres <span aria-hidden="true">{open ? "−" : "+"}</span>
-        </button>
-        {totals && <div className="min-w-0 empty:hidden lg:col-start-3 lg:row-start-1 lg:ml-3">{totals}</div>}
-      </div>
-      <div id="home-all-genres" hidden={!open} className="mt-3">
-        <div className="flex flex-wrap gap-2">
-          {pill("All Movies")}
-          {MOVIE_GENRE_FILTERS.map(genre => pill(genre.name, genre.id))}
-        </div>
-      </div>
-    </nav>
+    <GenreSelector active={active} beforeToggle={search && <div className="col-span-2 mx-auto w-full max-w-xl py-5 sm:py-6 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:py-0">{search}</div>}
+      afterToggle={totals && <div className="min-w-0 empty:hidden lg:col-start-3 lg:row-start-1 lg:ml-3">{totals}</div>}
+      className={search ? "mb-6 lg:mb-4" : "mb-6"}
+      toolbarClassName={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 lg:gap-x-0 ${search ? "lg:grid-cols-[1fr_minmax(0,36rem)_1fr]" : "lg:flex lg:justify-between"}`}
+      hrefForGenre={id => {
+        const params = new URLSearchParams();
+        if (topRated) params.set("view", "top-rated");
+        if (query) params.set("query", query);
+        if (id) params.set("genre", id);
+        return params.size ? `/?${params}#trending` : "/#trending";
+      }} />
   );
 }
-
 export default function HomeDiscovery({ activeGenreId, collectionId, collectionName, curated, initialQuery, missingToken, movies, returnTo, title, today, topRated = false, rankingUnavailable = false, rankedScores, trending, upcoming, totals }: {
   activeGenreId?: string;
   collectionId: string;

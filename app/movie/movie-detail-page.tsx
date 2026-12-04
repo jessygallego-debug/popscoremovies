@@ -230,7 +230,7 @@ function WhereToWatchSection({
   return (
     <section className="mt-6 max-w-3xl rounded-2xl border border-white/10 bg-white/[0.04] p-4">
       <div>
-        <h2 className="text-lg font-black text-white">Where to Watch</h2>
+        <h2 id="where-to-watch" className="scroll-mt-6 text-lg font-black text-white">Where to Watch</h2>
         <p className="mt-1 text-xs font-black uppercase tracking-[0.16em] text-yellow-300">
           {movieRegionLabel(watchProviders.region)}
         </p>
@@ -531,7 +531,12 @@ export async function MovieDetailPage({
 
               {watchProviders ? (
                 <WhereToWatchSection watchProviders={watchProviders} />
-              ) : null}
+              ) : (
+                <section id="where-to-watch" className="hidden scroll-mt-6 target:block">
+                  <h2 className="text-lg font-black text-white">Where to Watch</h2>
+                  <p className="mt-2 text-sm text-slate-300">Streaming availability is unavailable for this movie in your region.</p>
+                </section>
+              )}
             </div>
           </div>
 

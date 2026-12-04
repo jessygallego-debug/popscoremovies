@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { HomeScore } from "@/app/components/home-movie-card";
 import { getPopScore, subscribeToPopScoreUpdates } from "@/lib/popscore-store";
-import type { MovieSummary } from "@/lib/tmdb";
-export function useHomeScores(movies: MovieSummary[]) {
+
+export function useHomeScores(movies: { id: string | number }[]) {
   const ids = [...new Set(movies.map(movie => movie.id))].join(",");
   const [scores, setScores] = useState<Record<string, HomeScore>>({});
   useEffect(() => {
