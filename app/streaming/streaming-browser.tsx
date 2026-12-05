@@ -1,18 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import MovieGrid from "@/app/components/movie-grid";
+import { usePopFile } from "@/app/components/popfile-provider";
+import { useHomeScores } from "@/app/components/use-home-scores";
 import MobileFilterMenu from "@/app/components/mobile-filter-menu";
-import { MOVIE_GENRE_FILTERS, type MovieSummary } from "@/lib/tmdb";
+import { MOVIE_GENRE_FILTERS } from "@/lib/tmdb";
 import { MOVIE_REGION_OPTIONS } from "@/lib/movie-locale";
 
 import { groupStreamingProviders, type StreamingProvider as Provider } from "@/lib/streaming-providers";
+import StreamingCard, { streamingCardGrid, useStreamingRatingIds, type StreamingMovie } from "./streaming-card";
+
 const featuredServices = new Set(["Netflix", "Crunchyroll", "Shudder", "Prime Video", "Disney+", "Hulu", "HBO Max", "Peacock", "Paramount+", "Apple TV"]);
 const storageKey = "popscore.streaming.v1";
 const selectClass = "mt-2 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-3 text-white";
 const genres = MOVIE_GENRE_FILTERS.filter(genre => /^\d+$/.test(genre.id));
 
 export default function StreamingBrowser({ returnTo = "/streaming" }: { returnTo?: string }) {
+  const { user } = usePopFile();
+  const ratedIds = useStreamingRatingIds(user?.id);
   const [country, setCountry] = useState("US");
   const [services, setServices] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
@@ -24,7 +29,7 @@ export default function StreamingBrowser({ returnTo = "/streaming" }: { returnTo
   const [movieSearch, setMovieSearch] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [movies, setMovies] = useState<MovieSummary[]>([]);
+  const [movies, setMovies] = useState<StreamingMovie[]>([]);
   const [totalPages, setTotalPages] = useState(0);
   const [searchLimited, setSearchLimited] = useState(false);
   const [availabilityIncomplete, setAvailabilityIncomplete] = useState(false);
@@ -32,6 +37,8 @@ export default function StreamingBrowser({ returnTo = "/streaming" }: { returnTo
   const [providerError, setProviderError] = useState("");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const scores = useHomeScores(movies);
+  const today = new Date().toISOString().slice(0, 10);
   const serviceKey = services.join(",");
   const visibleProviders = providers.filter(provider => search.trim()
     ? provider.provider_name.toLowerCase().includes(search.trim().toLowerCase())
@@ -179,7 +186,26 @@ export default function StreamingBrowser({ returnTo = "/streaming" }: { returnTo
         : loading ? <p role="status" className="text-slate-300">Finding streaming movies…</p>
         : query && !services.length ? <p role="status" className="text-slate-300">Choose your services to search their streaming catalogs.</p>
         : providerCountry === country && !movies.length ? <p role="status" className="text-slate-300">No subscription movies match these selections. Try another service, genre, or movie title.</p>
-        : <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"><MovieGrid movies={movies} returnTo={returnTo} /></div>}
+        : <div className={streamingCardGrid}>
+            {movies.map(movie => {
+              const available = providers.filter(provider =>
+                (provider.provider_ids ?? [provider.provider_id]).some(id => movie.streamingProviderIds?.includes(id))
+              );
+              return (
+                <StreamingCard
+                  key={movie.id}
+                  movie={movie}
+                  score={scores[movie.id]}
+                  rated={Boolean(ratedIds?.has(String(movie.id)))}
+                  providers={available}
+                  country={country}
+                  signedIn={Boolean(user)}
+                  today={today}
+                  returnTo={returnTo}
+                />
+              );
+            })}
+          </div>}
       {!loading && !error && availabilityIncomplete && <p role="status" className="mt-4 text-sm text-amber-300">Some movie availability could not be checked. Showing verified matches; try again for complete results.</p>}
       {!loading && !error && searchLimited && <p className="mt-4 text-sm text-slate-400">Showing matches from the first 1,000 movie search results. Add another word to narrow your search.</p>}
       {!loading && !error && totalPages > 1 && <nav aria-label="Streaming movie pages" className="mt-6 flex items-center justify-center gap-4">

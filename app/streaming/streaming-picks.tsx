@@ -8,10 +8,10 @@ import { usePopFile } from "@/app/components/popfile-provider";
 import { useHomeScores } from "@/app/components/use-home-scores";
 import { MOVIE_REGION_OPTIONS } from "@/lib/movie-locale";
 import { movieFilterGenreTmdbIdForKey, movieFilterGenreLabelForKey } from "@/lib/profile-config";
-import { getUserRatings, getWatchlist, POPSCORE_WATCHLIST_UPDATED_EVENT, type WatchlistMembershipUpdate, type WatchlistMovie } from "@/lib/profile-store";
+import { getWatchlist, POPSCORE_WATCHLIST_UPDATED_EVENT, type WatchlistMembershipUpdate, type WatchlistMovie } from "@/lib/profile-store";
 import type { StreamingProvider } from "@/lib/streaming-providers";
 import { MOVIE_GENRE_FILTERS } from "@/lib/tmdb";
-import StreamingCard, { ProviderLogo, type StreamingMovie } from "./streaming-card";
+import StreamingCard, { ProviderLogo, streamingCardGrid, useStreamingRatingIds, type StreamingMovie } from "./streaming-card";
 
 const storageKey = "popscore.streaming.v1";
 const featuredServices = ["Netflix", "Prime Video", "Disney+", "HBO Max", "Max", "Hulu", "Apple TV", "Paramount+", "Peacock"];
@@ -20,7 +20,6 @@ const countryOptions = MOVIE_REGION_OPTIONS.filter(option => option.value).map(o
 const control = "min-h-11 rounded-xl border border-white/20 bg-background px-3 text-sm text-white focus-visible:outline-2 focus-visible:outline-yellow-400";
 const outline = "inline-flex min-h-10 items-center justify-center rounded-full border border-white/20 px-3 text-sm font-bold hover:border-yellow-400 hover:text-yellow-300";
 const primary = "inline-flex min-h-10 items-center justify-center rounded-full bg-yellow-400 px-4 text-sm font-bold text-slate-950 hover:bg-yellow-300";
-const grid = "grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5";
 const sorts = [
   ["recent", "Recent Digital Releases"], ["popular", "Most Popular"], ["score", "Highest PopScore"],
   ["new", "Newest Release"], ["old", "Oldest Release"], ["title", "Alphabetical (A–Z)"],
@@ -84,7 +83,7 @@ export default function StreamingPicks() {
   const [watchlistEnabled, setWatchlistOnly] = useState(false);
   const watchlistOnly = Boolean(userId && watchlistEnabled);
   const [watchlist, setWatchlist] = useState<{ userId: string; movies: WatchlistMovie[]; error?: string }>();
-  const [rated, setRated] = useState<{ userId: string; ids: Set<string> }>();
+  const ratedIds = useStreamingRatingIds(userId);
   const [result, setResult] = useState<{ key: string; data: Results }>();
   const [retry, setRetry] = useState(0);
 
@@ -130,15 +129,6 @@ export default function StreamingPicks() {
       .catch(() => { if (!controller.signal.aborted) setProviderData({ country, providers: [], error: "Could not load streaming services." }); });
     return () => controller.abort();
   }, [country, retry]);
-
-  useEffect(() => {
-    if (!userId) return;
-    let current = true;
-    void getUserRatings(userId).then(rows => {
-      if (current) setRated({ userId, ids: new Set(rows.filter(row => row.weights.length && Object.keys(row.ratings).length).map(row => row.movieId)) });
-    }).catch(() => {});
-    return () => { current = false; };
-  }, [userId]);
 
   useEffect(() => {
     if (!watchlistOnly || !userId) return;
@@ -316,7 +306,7 @@ export default function StreamingPicks() {
       </header>
       {error ? <p role="alert" className="text-sm text-amber-300">{error} <button type="button" className="font-bold underline" onClick={() => setRetry(value => value + 1)}>Try Again</button></p>
         : needsServices ? <p role="status" className="text-sm text-slate-300">Select a streaming service to search its catalog.</p>
-        : loading ? <div role="status" aria-label="Updating streaming movies" className={grid}>
+        : loading ? <div role="status" aria-label="Updating streaming movies" className={streamingCardGrid}>
           {Array.from({ length: 5 }, (_, index) => <div key={index} aria-hidden="true" className="aspect-[2/3] rounded-xl bg-white/5 motion-safe:animate-pulse" />)}
         </div> : watchlistOnly && !savedMovies?.length ? <div>
           <h3 className="text-lg font-bold">Your watchlist is empty.</h3><Link href="/#trending" className={`mt-3 ${primary}`}>Explore Movies</Link>
@@ -326,12 +316,12 @@ export default function StreamingPicks() {
           <button type="button" className={`mt-3 ${outline}`} onClick={() => { setGenre(undefined); setQuery(""); setInput(""); setWatchlistOnly(false); setPage(1); }}>Clear Filters</button>
         </div> : <>
           {current?.availabilityIncomplete && <p role="status" className="mb-3 text-sm text-amber-300">Some availability could not be checked. <button type="button" className="font-bold underline" onClick={() => setRetry(value => value + 1)}>Try Again</button></p>}
-          <div className={grid}>
+          <div className={streamingCardGrid}>
             {movies.map(movie => {
               const available = providers.filter(provider => (provider.provider_ids ?? [provider.provider_id]).some(id => movie.streamingProviderIds?.includes(id)));
               available.sort((a, b) => Number(selectedIds.has(b.provider_id)) - Number(selectedIds.has(a.provider_id)));
               return <StreamingCard key={movie.id} movie={movie} score={scores[movie.id]} country={country ?? "US"} signedIn={Boolean(user)} today={today}
-                rated={rated?.userId === userId && Boolean(rated?.ids.has(String(movie.id)))} providers={available} />;
+                rated={Boolean(ratedIds?.has(String(movie.id)))} providers={available} />;
             })}
           </div>
           {current?.searchLimited && <p className="mt-3 text-xs text-slate-400">Search includes the first 1,000 title matches. Add another word to narrow your search.</p>}

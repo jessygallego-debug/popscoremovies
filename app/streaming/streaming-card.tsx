@@ -2,13 +2,32 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import AddToWatchlistButton from "@/app/components/add-to-watchlist-button";
 import MoviePosterImage from "@/app/components/movie-poster-image";
 import type { HomeScore } from "@/app/components/home-movie-card";
 import { getPopScoreTitle } from "@/lib/popscore-presentation";
+import { getUserRatings } from "@/lib/profile-store";
 import type { StreamingProvider } from "@/lib/streaming-providers";
 import { formatReleaseMonthYear, MOVIE_GENRE_FILTERS, posterUrl, type MovieSummary } from "@/lib/tmdb";
 import { movieHref } from "@/lib/urls";
+
+export const streamingCardGrid = "grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5";
+
+export function useStreamingRatingIds(userId?: string) {
+  const [rated, setRated] = useState<{ userId: string; ids: Set<string> }>();
+
+  useEffect(() => {
+    if (!userId) return;
+    let current = true;
+    void getUserRatings(userId).then(rows => {
+      if (current) setRated({ userId, ids: new Set(rows.filter(row => row.weights.length && Object.keys(row.ratings).length).map(row => row.movieId)) });
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [userId]);
+
+  return rated?.userId === userId ? rated?.ids : undefined;
+}
 
 export type StreamingMovie = MovieSummary & { streamingProviderIds: number[]; savedGenreNames?: string[] };
 const genres = new Map(MOVIE_GENRE_FILTERS.map(({ id, name }) => [Number(id), name]));
@@ -19,9 +38,9 @@ export function ProviderLogo({ provider, compact = false }: { provider: Streamin
     : <span className={compact ? "block max-w-24 truncate text-[10px]" : "max-w-20 text-center text-[10px] font-bold"}>{provider.provider_name}</span>;
 }
 
-export default function StreamingCard({ movie, score, rated, providers, country, signedIn, today }: {
+export default function StreamingCard({ movie, score, rated, providers, country, signedIn, today, returnTo = "/streaming" }: {
   movie: StreamingMovie; score?: HomeScore; rated: boolean; providers: StreamingProvider[];
-  country: string; signedIn: boolean; today: string;
+  country: string; signedIn: boolean; today: string; returnTo?: string;
 }) {
   const title = score ? getPopScoreTitle(score.score) : null;
   const release = movie.release_date ?? "";
@@ -30,9 +49,9 @@ export default function StreamingCard({ movie, score, rated, providers, country,
     const name = genres.get(id);
     return name ? [name] : [];
   });
-  const details = movieHref(movie) + "?" + new URLSearchParams({ returnTo: "/streaming" });
-  const where = movieHref(movie) + "?" + new URLSearchParams({ returnTo: "/streaming", region: country }) + "#where-to-watch";
-  const rate = "/rate?" + new URLSearchParams({ movie: String(movie.id), returnTo: "/streaming", from: "home" });
+  const details = movieHref(movie) + "?" + new URLSearchParams({ returnTo });
+  const where = movieHref(movie) + "?" + new URLSearchParams({ returnTo, region: country }) + "#where-to-watch";
+  const rate = "/rate?" + new URLSearchParams({ movie: String(movie.id), returnTo, from: "home" });
   return <article className="group flex min-w-0 flex-col">
     <div className="relative motion-safe:transition-transform motion-safe:duration-200 motion-safe:lg:group-hover:-translate-y-1">
       <Link href={details} data-remember-scroll prefetch={false} aria-label={movie.title} className="relative block aspect-[2/3] overflow-hidden rounded-xl bg-slate-900">
@@ -54,7 +73,7 @@ export default function StreamingCard({ movie, score, rated, providers, country,
       </Link>)}
       {providers.length > 3 && <Link href={where} data-remember-scroll prefetch={false} className="text-[10px] text-slate-300 hover:text-yellow-300">+{providers.length - 3} more</Link>}
     </div>
-    {eligible && <Link href={signedIn ? rate : "/profile/edit?" + new URLSearchParams({ mode: "signin", returnTo: rate })} prefetch={false} className="mt-auto inline-flex min-h-10 items-center justify-center rounded-full border border-white/20 px-2 text-center text-xs font-bold hover:border-yellow-400 hover:text-yellow-300">
+    {eligible && <Link href={signedIn ? rate : "/profile/edit?" + new URLSearchParams({ mode: "signin", returnTo: rate })} data-remember-scroll prefetch={false} className="mt-auto inline-flex min-h-10 items-center justify-center rounded-full border border-white/20 px-2 text-center text-xs font-bold hover:border-yellow-400 hover:text-yellow-300">
       {rated ? "Edit Rating" : score === null ? "Be the first to rate" : "Rate Movie"}
     </Link>}
   </article>;
