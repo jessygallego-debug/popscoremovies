@@ -246,27 +246,24 @@ function WhereToWatchSection({
               {group.providers.map((provider) => {
                 const logo = posterUrl(provider.logoPath, "w92");
 
-                return (
-                  <div
-                    key={`${group.availability}-${provider.providerId}`}
-                    className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-white/10 bg-black/35 px-3 py-2"
+                return logo ? (
+                  <Image
+                    key={provider.providerId}
+                    src={logo}
+                    alt={provider.providerName}
+                    title={provider.providerName}
+                    width={40}
+                    height={40}
+                    className="size-10 rounded-lg border border-white/10 bg-white/10 object-contain"
+                    unoptimized
+                  />
+                ) : (
+                  <span
+                    key={provider.providerId}
+                    className="inline-flex min-h-10 max-w-full items-center break-words rounded-lg border border-white/10 bg-black/35 px-2 text-xs font-bold text-gray-100"
                   >
-                    {logo ? (
-                      <span className="relative h-8 w-8 shrink-0 overflow-hidden rounded-md bg-white/10">
-                        <Image
-                          src={logo}
-                          alt=""
-                          fill
-                          sizes="32px"
-                          className="object-cover"
-                          unoptimized
-                        />
-                      </span>
-                    ) : null}
-                    <span className="min-w-0 break-words text-sm font-bold text-gray-100">
-                      {provider.providerName}
-                    </span>
-                  </div>
+                    {provider.providerName}
+                  </span>
                 );
               })}
             </div>
