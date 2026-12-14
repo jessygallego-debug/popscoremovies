@@ -144,12 +144,12 @@ export function MovieRatingSharePanel({
         <div
           className={`rounded-xl border border-yellow-400/25 bg-yellow-400/10 p-3 ${className}`}
         >
-          <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 sm:gap-3">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5 sm:gap-3">
             <div>
               <p className="text-[10px] font-black uppercase tracking-[0.16em] text-yellow-300">
                 Your Rating
               </p>
-              <p className="mt-0.5 text-base font-black text-white">
+              <p className="mt-0.5 text-sm font-black leading-tight text-white sm:text-base">
                 {rating.popscore}% {getShareRatingLabel(rating.popscore)}
               </p>
             </div>
@@ -157,7 +157,7 @@ export function MovieRatingSharePanel({
               type="button"
               disabled={isLoggingRewatch}
               onClick={logRewatch}
-              className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-xl border border-yellow-400/45 bg-black/35 px-2.5 text-sm font-black text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10 disabled:cursor-wait disabled:opacity-60 sm:px-4"
+              className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-xl border border-yellow-400/45 bg-black/35 px-2 text-xs font-black text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10 disabled:cursor-wait disabled:opacity-60 sm:px-4 sm:text-sm"
             >
               {isLoggingRewatch ? "Logging..." : "+ Log Rewatch"}
             </button>
