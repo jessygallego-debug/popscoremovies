@@ -26,7 +26,7 @@ type ShareRatingButtonProps = {
   ratingLabel?: string | null;
   releaseDate?: string | null;
   genreNames?: string[];
-  variant?: "default" | "compact";
+  variant?: "default" | "compact" | "icon";
 };
 
 type MovieRatingSharePanelProps = {
@@ -144,7 +144,7 @@ export function MovieRatingSharePanel({
         <div
           className={`rounded-xl border border-yellow-400/25 bg-yellow-400/10 p-3 ${className}`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 sm:gap-3">
             <div>
               <p className="text-[10px] font-black uppercase tracking-[0.16em] text-yellow-300">
                 Your Rating
@@ -153,6 +153,14 @@ export function MovieRatingSharePanel({
                 {rating.popscore}% {getShareRatingLabel(rating.popscore)}
               </p>
             </div>
+            <button
+              type="button"
+              disabled={isLoggingRewatch}
+              onClick={logRewatch}
+              className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-xl border border-yellow-400/45 bg-black/35 px-2.5 text-sm font-black text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10 disabled:cursor-wait disabled:opacity-60 sm:px-4"
+            >
+              {isLoggingRewatch ? "Logging..." : "+ Log Rewatch"}
+            </button>
             <ShareRatingButton
               communityScore={communityScore}
               movieId={movieId}
@@ -161,30 +169,20 @@ export function MovieRatingSharePanel({
               posterPath={rating.posterPath ?? posterPath}
               releaseDate={releaseDate}
               genreNames={genreNames}
-              variant="compact"
+              variant="icon"
             />
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-yellow-400/15 pt-3">
-            <button
-              type="button"
-              disabled={isLoggingRewatch}
-              onClick={logRewatch}
-              className="inline-flex min-h-10 items-center justify-center rounded-xl border border-yellow-400/45 bg-black/35 px-4 text-sm font-black text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10 disabled:cursor-wait disabled:opacity-60"
-            >
-              {isLoggingRewatch ? "Logging..." : "+ Log Rewatch"}
-            </button>
-            {rewatchMessage ? (
-              <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-300">
-                <span>{rewatchMessage}</span>
-                {rewatch ? (
-                  <WatchDateEditor
-                    watch={rewatch}
-                    onChanged={(nextWatch) => setRewatch(nextWatch)}
-                  />
-                ) : null}
-              </div>
-            ) : null}
-          </div>
+          {rewatchMessage ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-yellow-400/15 pt-3 text-sm font-bold text-slate-300">
+              <span role="status">{rewatchMessage}</span>
+              {rewatch ? (
+                <WatchDateEditor
+                  watch={rewatch}
+                  onChanged={(nextWatch) => setRewatch(nextWatch)}
+                />
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </>
@@ -243,8 +241,10 @@ export default function ShareRatingButton({
     };
   }, [isOpen]);
 
-  const buttonClasses =
-    variant === "compact"
+  const iconOnly = variant === "icon";
+  const buttonClasses = iconOnly
+    ? "inline-flex size-11 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300"
+    : variant === "compact"
       ? "inline-flex min-h-10 items-center justify-center rounded-full border border-yellow-400/35 bg-black/50 px-4 text-sm font-black text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10"
       : "inline-flex min-h-12 items-center justify-center rounded-2xl bg-yellow-400 px-5 text-base font-black text-black shadow-[0_0_24px_rgba(250,204,21,0.32)] transition hover:bg-yellow-300";
 
@@ -382,8 +382,24 @@ export default function ShareRatingButton({
           setStatusMessage("");
         }}
         className={`${buttonClasses} ${className}`}
+        aria-haspopup="dialog"
+        aria-label={iconOnly ? "Share my rating" : undefined}
+        title={iconOnly ? "Share my rating" : undefined}
       >
-        Share My Rating
+        {iconOnly ? (
+          <svg
+            aria-hidden="true"
+            className="size-6"
+            viewBox="0 0 48 48"
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="4.5"
+          >
+            <path d="M8 40C7.5 26.5 15.5 16.5 31 14V7l14 13-14 13v-8C19.5 25 12 30.5 8 40Z" />
+          </svg>
+        ) : "Share My Rating"}
       </button>
       {shareDialog}
     </>
