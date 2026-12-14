@@ -583,6 +583,36 @@ function movieMatchesGenreFilter(
   );
 }
 
+export function isCustomStreamingGenre(genre: string) {
+  return genre === ROMCOM_GENRE_FILTER_ID || genre === SUPERHERO_GENRE_FILTER_ID;
+}
+
+export function applyStreamingGenreFilter(params: URLSearchParams, genre: string) {
+  if (isCustomStreamingGenre(genre)) {
+    addDiscoverGenreFilter(params, genreFilterForId(genre));
+  } else if (genre) {
+    params.set("with_genres", genre);
+  }
+}
+
+export function matchesStreamingGenre(movie: MovieSummary, genre: string) {
+  return isCustomStreamingGenre(genre)
+    ? movieMatchesGenreFilter(movie, genre)
+    : !genre || Boolean(movie.genre_ids?.includes(Number(genre)));
+}
+
+export async function matchesSavedStreamingGenre(movieId: number, genre: string) {
+  const filter = genreFilterForId(genre);
+  const movie = await tmdbFetch<MovieDetails>(
+    `/movie/${movieId}${filter?.withKeywords?.length ? "?append_to_response=keywords" : ""}`,
+    { strict: true, allowNotFound: true, signal: AbortSignal.timeout(15000) }
+  );
+  if (!movie || !matchesStreamingGenre({ ...movie, genre_ids: movie.genres.map(item => item.id) }, genre)) {
+    return false;
+  }
+  return movie.adult !== true && (genre !== SUPERHERO_GENRE_FILTER_ID || movieHasSuperheroKeyword(movie));
+}
+
 function discoverMoviesPath({
   genreId = "",
   includeInternationalMovies,

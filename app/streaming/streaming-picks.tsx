@@ -10,12 +10,11 @@ import { MOVIE_REGION_OPTIONS } from "@/lib/movie-locale";
 import { movieFilterGenreTmdbIdForKey, movieFilterGenreLabelForKey } from "@/lib/profile-config";
 import { getWatchlist, POPSCORE_WATCHLIST_UPDATED_EVENT, type WatchlistMembershipUpdate, type WatchlistMovie } from "@/lib/profile-store";
 import type { StreamingProvider } from "@/lib/streaming-providers";
-import { MOVIE_GENRE_FILTERS } from "@/lib/tmdb";
+import { isCustomStreamingGenre, MOVIE_GENRE_FILTERS } from "@/lib/tmdb";
 import StreamingCard, { ProviderLogo, streamingCardGrid, useStreamingRatingIds, type StreamingMovie } from "./streaming-card";
 
 const storageKey = "popscore.streaming.v1";
 const featuredServices = ["Netflix", "Prime Video", "Disney+", "HBO Max", "Max", "Hulu", "Apple TV", "Paramount+", "Peacock"];
-const genres = MOVIE_GENRE_FILTERS.filter(option => /^\d+$/.test(option.id));
 const countryOptions = MOVIE_REGION_OPTIONS.filter(option => option.value).map(option => ({ ...option }));
 const control = "min-h-11 rounded-xl border border-white/20 bg-background px-3 text-sm text-white focus-visible:outline-2 focus-visible:outline-yellow-400";
 const outline = "inline-flex min-h-10 items-center justify-center rounded-full border border-white/20 px-3 text-sm font-bold hover:border-yellow-400 hover:text-yellow-300";
@@ -37,7 +36,7 @@ function searchable(value: string) {
   return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
-async function savedResults(movies: WatchlistMovie[], country: string, services: string, signal: AbortSignal): Promise<Results> {
+async function savedResults(movies: WatchlistMovie[], country: string, services: string, genre: string, signal: AbortSignal): Promise<Results> {
   const verified: StreamingMovie[] = [];
   let incomplete = false;
   let successful = false;
@@ -45,6 +44,7 @@ async function savedResults(movies: WatchlistMovie[], country: string, services:
     if (signal.aborted) break;
     const batch = movies.slice(index, index + 20);
     const params = new URLSearchParams({ mode: "saved", country, services, movies: batch.map(movie => movie.movieId).join(",") });
+    if (genre) params.set("genre", genre);
     try {
       const data = await json<{ matches: { id: string; providers: number[] }[]; availabilityIncomplete?: boolean }>(`/api/streaming?${params}`, signal);
       successful = true;
@@ -170,10 +170,11 @@ export default function StreamingPicks() {
     const params = new URLSearchParams({ country, services: serviceKey, genre: genre ?? "", query, page: String(page), mode: query ? "search" : "featured" });
     if (searchSort) params.set("sort", searchSort);
     const terms = searchable(query).split(" ").filter(Boolean);
+    const customGenre = genre && isCustomStreamingGenre(genre) ? genre : "";
     const request = watchlistOnly
       ? savedResults((savedMovies ?? []).filter(movie => /^[1-9]\d{0,9}$/.test(movie.movieId) &&
-          (!genre || [...(movie.genreNames ?? []), movie.genre ?? ""].some(name => movieFilterGenreTmdbIdForKey(name) === genre)) &&
-          (!terms.length || terms.every(term => searchable(movie.movieTitle).includes(term)))), country, serviceKey, controller.signal)
+          (!genre || customGenre || [...(movie.genreNames ?? []), movie.genre ?? ""].some(name => movieFilterGenreTmdbIdForKey(name) === genre)) &&
+          (!terms.length || terms.every(term => searchable(movie.movieTitle).includes(term)))), country, serviceKey, customGenre, controller.signal)
       : json<Results>(`/api/streaming?${params}`, controller.signal);
     void request.then(data => { if (!controller.signal.aborted) setResult({ key, data }); })
       .catch((error: Error) => { if (!controller.signal.aborted) setResult({ key, data: { movies: [], totalPages: 0, error: error.message } }); });
@@ -201,7 +202,7 @@ export default function StreamingPicks() {
   const tiles = prefs?.customized || selected.length ? selected : popular;
   const error = regional?.error || activeWatchlist?.error || current?.error;
   const loading = !error && !needsServices && (!current || !lookupReady || (watchlistOnly && !activeWatchlist));
-  const selectedGenre = genres.find(option => option.id === genre);
+  const selectedGenre = MOVIE_GENRE_FILTERS.find(option => option.id === genre);
   function setServices(ids: string[]) {
     if (prefs) setPrefs({ ...prefs, services: ids, customized: true });
     setPage(1);
@@ -281,7 +282,7 @@ export default function StreamingPicks() {
       {lookupReady && <p className="mt-1 text-xs text-slate-400">{selected.length ? `${selected.length} services selected` : "Showing all subscription services in this country."}</p>}
     </section>
 
-    <GenreSelector active={genre} genres={genres} onSelect={value => { setGenre(value); setPage(1); }}
+    <GenreSelector active={genre} onSelect={value => { setGenre(value); setPage(1); }}
       toolbarClassName="flex items-center gap-3" afterToggle={selectedGenre && <span className="text-sm font-bold text-yellow-300">{selectedGenre.name}</span>} />
 
     <section aria-busy={loading}>

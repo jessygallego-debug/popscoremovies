@@ -1,4 +1,4 @@
-import type { MovieSummary } from "./tmdb";
+import { matchesStreamingGenre, SUPERHERO_GENRE_FILTER_ID, type MovieSummary } from "./tmdb";
 
 type SearchPage = { results?: MovieSummary[]; total_pages?: number };
 function normalizedTitle(value: string) {
@@ -22,6 +22,7 @@ export async function searchStreamingCatalog(
   searchPage: (query: string, page: number) => Promise<SearchPage>,
   movieProviders: (movieId: number) => Promise<number[]>,
   sort = "popular",
+  verifyGenre?: (movieId: number) => Promise<boolean>,
 ) {
   const first = await searchPage(query, 1);
   const availablePages = first.total_pages ?? 1;
@@ -31,14 +32,16 @@ export async function searchStreamingCatalog(
     number => searchPage(query, number));
   const terms = normalizedTitle(query).split(" ").filter(Boolean);
   const candidates = [...new Map([first, ...rest].flatMap(result => result.results ?? [])
-    .filter(movie => !movie.adult && (!genre || movie.genre_ids?.includes(Number(genre))))
+    .filter(movie => !movie.adult && matchesStreamingGenre(movie, genre))
     .filter(movie => { const title = normalizedTitle(movie.title); return terms.every(term => title.includes(term)); })
     .map(movie => [movie.id, movie])).values()];
   let failedChecks = 0;
   const verified = await concurrentMap(candidates, 20, async movie => {
     try {
       const ids = await movieProviders(movie.id);
-      return ids.some(id => providerIds.includes(id)) ? { ...movie, streamingProviderIds: ids } : null;
+      if (!ids.some(id => providerIds.includes(id))) return null;
+      if (genre === SUPERHERO_GENRE_FILTER_ID && !(await verifyGenre?.(movie.id))) return null;
+      return { ...movie, streamingProviderIds: ids };
     } catch {
       failedChecks++;
       return null;
