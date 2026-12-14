@@ -8,8 +8,16 @@ import { addToWatchlist, removeFromWatchlist, type MovieMeta } from "@/lib/profi
 type AddToWatchlistButtonProps = {
   movie: MovieMeta & { genre?: string };
   className?: string;
-  variant?: "text" | "poster";
+  variant?: "text" | "poster" | "detail";
 };
+
+function BookmarkIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill={filled ? "currentColor" : "none"} stroke={filled ? "none" : "currentColor"} strokeWidth="2" strokeLinejoin="round">
+      <path d="M6 3a1 1 0 0 0-1 1v17l7-4 7 4V4a1 1 0 0 0-1-1H6Z" />
+    </svg>
+  );
+}
 
 export default function AddToWatchlistButton({ movie, className, variant = "text" }: AddToWatchlistButtonProps) {
   const [status, setStatus] = useState("");
@@ -49,7 +57,7 @@ export default function AddToWatchlistButton({ movie, className, variant = "text
     <>
       <button
         type="button"
-        aria-label={label}
+        aria-label={variant === "detail" && isOnWatchlist ? "Saved. Remove from Watchlist" : label}
         aria-pressed={isOnWatchlist}
         aria-busy={isSaving}
         title={label}
@@ -61,10 +69,20 @@ export default function AddToWatchlistButton({ movie, className, variant = "text
       >
         {variant === "poster" ? (
           isOnWatchlist ? (
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor"><path d="M6 3a1 1 0 0 0-1 1v17l7-4 7 4V4a1 1 0 0 0-1-1H6Z" /></svg>
+            <BookmarkIcon filled />
           ) : (
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
           )
+        ) : variant === "detail" ? (
+          <>
+            <BookmarkIcon filled={isOnWatchlist} />
+            {isSaving ? "Saving..." : isOnWatchlist ? "Saved" : hasLoadError ? label : (
+              <>
+                <span className="md:hidden">Save</span>
+                <span className="hidden md:inline">Add to Watchlist</span>
+              </>
+            )}
+          </>
         ) : isSaving ? "Saving..." : label}
       </button>
       {status ? createPortal(

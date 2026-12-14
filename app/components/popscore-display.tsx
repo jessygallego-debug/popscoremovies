@@ -11,7 +11,8 @@ type PopScoreDisplayProps = {
   className?: string;
   compactOnDesktop?: boolean;
   showNumericScore?: boolean;
-  variant?: "inline" | "card" | "posterBadge";
+  initialScore?: { score: number; count: number } | null;
+  variant?: "inline" | "card" | "posterBadge" | "detail";
 };
 
 
@@ -20,10 +21,11 @@ export default function PopScoreDisplay({
   className,
   compactOnDesktop = false,
   showNumericScore = true,
+  initialScore = null,
   variant = "inline",
 }: PopScoreDisplayProps) {
   const [score, setScore] = useState<Awaited<ReturnType<typeof getPopScore>>>(
-    null
+    initialScore
   );
 
   useEffect(() => {
@@ -52,6 +54,30 @@ export default function PopScoreDisplay({
       unsubscribe();
     };
   }, [movieId]);
+
+  if (variant === "detail") {
+    const rating = score?.count ? score : null;
+    const title = rating ? getPopScoreTitle(rating.score) : null;
+    return (
+      <div className="inline-flex max-w-full items-center gap-2 rounded-xl border border-yellow-400/25 bg-black/60 px-2 py-1.5 sm:px-3 sm:py-2">
+        {title ? (
+          <Image src={title.iconSrc} alt="" width={28} height={28} className="shrink-0 object-contain" />
+        ) : (
+          <EmojiIcon emoji="🍿" size={24} />
+        )}
+        <div className="min-w-0 leading-tight">
+          <p className="text-sm font-black text-yellow-300">
+            {rating ? `PopScore ${rating.score}%` : "Not rated yet"}
+          </p>
+          <p className="text-xs font-semibold text-gray-200">
+            {rating && title
+              ? `${title.label} · ${rating.count} ${rating.count === 1 ? "rating" : "ratings"}`
+              : "Be the first to rate"}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (variant === "posterBadge") {
     return (

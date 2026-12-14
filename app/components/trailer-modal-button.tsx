@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 type TrailerModalButtonProps = {
   autoOpen?: boolean;
   className?: string;
+  compactLabel?: boolean;
   moviePath: string;
   movieTitle: string;
   trailerKey: string;
@@ -14,6 +15,7 @@ type TrailerModalButtonProps = {
 export default function TrailerModalButton({
   autoOpen = false,
   className = "inline-flex min-h-12 items-center justify-center rounded-lg border border-yellow-400/50 bg-black/40 px-6 font-bold text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10",
+  compactLabel = false,
   moviePath,
   movieTitle,
   trailerKey,
@@ -101,7 +103,7 @@ export default function TrailerModalButton({
         onClick={() => setIsOpen(true)}
         className={className}
       >
-        Watch Trailer
+        {compactLabel ? <span><span className="hidden md:inline">Watch </span>Trailer</span> : "Watch Trailer"}
       </button>
 
       {isOpen ? (

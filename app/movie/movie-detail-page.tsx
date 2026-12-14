@@ -10,6 +10,7 @@ import BrandHomeLink from "@/app/components/brand-home-link";
 import { MovieDetailsClose } from "@/app/components/scroll-memory";
 import EmojiIcon from "@/app/components/emoji-icon";
 import MoviePosterImage from "@/app/components/movie-poster-image";
+import MoviePosterViewer from "./movie-poster-viewer";
 import PopScoreDisplay from "@/app/components/popscore-display";
 import ProfileMenu from "@/app/components/profile-menu";
 import ProfileUsernameLink from "@/app/components/profile-username-link";
@@ -223,21 +224,23 @@ function formatFanReviewDate(value: string) {
 
 function WhereToWatchSection({
   watchProviders,
+  region,
 }: {
-  watchProviders: MovieWatchProviders;
+  watchProviders: MovieWatchProviders | null;
+  region: string;
 }) {
   return (
-    <section className="mt-6 max-w-3xl rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+    <section id="where-to-watch" aria-labelledby="where-to-watch-title" tabIndex={-1} className="mt-6 max-w-3xl scroll-mt-6 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
       <div>
-        <h2 id="where-to-watch" className="scroll-mt-6 text-lg font-black text-white">Where to Watch</h2>
+        <h2 id="where-to-watch-title" className="text-lg font-black text-white">Where to Watch</h2>
         <p className="mt-1 text-xs font-black uppercase tracking-[0.16em] text-yellow-300">
-          {movieRegionLabel(watchProviders.region)}
+          {movieRegionLabel(watchProviders?.region ?? region)}
         </p>
       </div>
 
-      <div className="mt-4 space-y-4">
-        {watchProviders.groups.map((group) => (
-          <div key={group.availability}>
+      <div className="mt-4 divide-y divide-white/10">
+        {watchProviders?.groups.map((group) => (
+          <div key={group.availability} className="py-4 first:pt-0 last:pb-0">
             <h3 className="text-sm font-black text-gray-200">{group.label}</h3>
             <div className="mt-2 flex flex-wrap gap-2">
               {group.providers.map((provider) => {
@@ -270,6 +273,14 @@ function WhereToWatchSection({
           </div>
         ))}
       </div>
+      {watchProviders?.link ? (
+        <a href={watchProviders.link} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-yellow-300 underline underline-offset-4">
+          View provider options
+        </a>
+      ) : null}
+      {!watchProviders ? (
+        <p className="text-sm text-slate-300">No watch providers are currently listed for this country.</p>
+      ) : null}
     </section>
   );
 }
@@ -313,6 +324,7 @@ export async function MovieDetailPage({
 
   const backdrop = backdropUrl(movie.backdrop_path);
   const poster = posterUrl(movie.poster_path) ?? backdrop;
+  const heroArtwork = backdrop ?? poster;
   const filterGenreNames = movieFilterGenreNames(movie);
   const releaseDate = movie.release_date
     ? formatReleaseMonthYear(movie.release_date)
@@ -340,6 +352,11 @@ export async function MovieDetailPage({
   const trailer = getTrailer(movie);
   const watchRegion = resolveMovieRegion(requestHeaders, queryParams.region || cookieStore.get(MOVIE_REGION_COOKIE)?.value || queryParams.preferredRegion);
   const watchProviders = await getMovieWatchProviders(String(movie.id), watchRegion).catch(() => null);
+  const rentBuyOnly = watchProviders?.groups.length === 1 &&
+    watchProviders.groups[0].availability === "rent-buy";
+  const secondaryAction = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-yellow-400/50 bg-black/60 px-3 py-2 text-sm font-bold text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10";
+  const overview = movie.overview || "No overview is available for this movie.";
+  const preview = overview.length > 150 ? overview.slice(0, 151).replace(/\s+\S*$/, "") : overview;
   const canonical = movieCanonical(movie);
   const schema = movieJsonLd({
     aggregateRating,
@@ -355,20 +372,22 @@ export async function MovieDetailPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
       />
-      <section className="relative overflow-hidden px-5 py-8 sm:px-8 sm:py-12">
-        {backdrop ? (
-          <Image
-            src={backdrop}
-            alt=""
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover opacity-25"
-            unoptimized
-          />
-        ) : null}
+      <section className="relative px-4 pb-8 pt-4 sm:px-8 sm:py-12">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] sm:h-[42rem]">
+          {heroArtwork ? (
+            <Image
+              src={heroArtwork}
+              alt=""
+              fill
+              priority
+              sizes="100vw"
+              className="object-cover object-top opacity-40"
+              unoptimized
+            />
+          ) : null}
 
-        <div className="absolute inset-0 bg-gradient-to-t from-background via-background/80 to-background/40" />
+          <div className="absolute inset-0 bg-gradient-to-t from-background via-background/65 to-background/30" />
+        </div>
 
         <div className="relative mx-auto max-w-6xl">
           <MovieDetailsClose
@@ -383,7 +402,7 @@ export async function MovieDetailPage({
 
           <nav
             aria-label="Breadcrumb"
-            className="mt-8 flex flex-wrap items-center gap-2 text-sm font-bold text-gray-400"
+            className="mt-8 hidden flex-wrap items-center gap-2 text-sm font-bold text-gray-400 md:flex"
           >
             <Link href="/" className="hover:text-yellow-300">
               Home
@@ -400,102 +419,128 @@ export async function MovieDetailPage({
                 <span>/</span>
               </>
             ) : null}
-            <span className="text-yellow-300">{movie.title}</span>
+            <span className="min-w-0 text-yellow-300 [overflow-wrap:anywhere]">{movie.title}</span>
           </nav>
 
-          <div className="mt-5 grid gap-8 md:grid-cols-[280px_1fr]">
-            <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-gray-900">
+          <div className="mt-4 grid grid-cols-[4.75rem_minmax(0,1fr)] items-start gap-x-3 gap-y-4 md:mt-5 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)] md:gap-x-8 lg:grid-cols-[280px_minmax(0,1fr)]">
+            <div className="md:row-span-3">
               {poster ? (
-                <MoviePosterImage
-                  eager
-                  src={poster}
-                  alt={`${movie.title} movie poster`}
-                  sizes="280px"
-                  className="object-cover"
-                  fallbackMovieId={String(movie.id)}
-                />
+                <MoviePosterViewer
+                  src={posterUrl(movie.poster_path, "w780") ?? poster}
+                  title={movie.title}
+                >
+                  <MoviePosterImage
+                    eager
+                    src={poster}
+                    alt=""
+                    sizes="(min-width: 1024px) 280px, (min-width: 768px) 240px, 76px"
+                    className="object-cover"
+                    fallbackMovieId={String(movie.id)}
+                  />
+                </MoviePosterViewer>
               ) : (
-                <div className="flex h-full items-center justify-center text-gray-500">
-                  No Poster
+                <div className="flex aspect-[2/3] items-center justify-center rounded-lg bg-gray-900 text-center text-xs text-gray-400">
+                  No poster
                 </div>
               )}
             </div>
 
-            <div className="flex flex-col justify-center">
-              <h1 className="text-4xl font-black sm:text-6xl">{movie.title}</h1>
+            <div>
+              <h1 className="text-[clamp(1.5rem,6vw,2.25rem)] font-black leading-tight [overflow-wrap:anywhere] md:text-5xl lg:text-6xl">{movie.title}</h1>
 
               {movie.tagline ? (
-                <p className="mt-4 text-xl text-gray-300">{movie.tagline}</p>
+                <p className="mt-3 hidden text-xl text-gray-300 md:block">{movie.tagline}</p>
               ) : null}
 
-              <div className="mt-6 flex flex-wrap gap-3 text-sm font-bold text-gray-300">
-                {releaseDate ? <span>{releaseDate}</span> : null}
+              <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-sm font-bold text-gray-300 md:mt-4">
+                {releaseDate ? (
+                  <>
+                    <span className="md:hidden">{movie.release_date.slice(0, 4)}</span>
+                    <span className="hidden md:inline">{releaseDate}</span>
+                  </>
+                ) : null}
                 {runtime ? <span>{runtime}</span> : null}
                 {movie.genres.map((genre) => (
-                  <Link
-                    key={genre.id}
-                    href={genreHref(genre.name)}
-                    className="hover:text-yellow-300"
-                  >
+                  <Link key={genre.id} href={genreHref(genre.name)} className="hidden hover:text-yellow-300 md:inline">
                     {genre.name}
                   </Link>
                 ))}
               </div>
 
-              <div className="mt-8 max-w-2xl space-y-4">
-                <div className="rounded-2xl border border-slate-800 bg-black/45 p-4 shadow-lg shadow-black/20 backdrop-blur">
-                  <PopScoreDisplay
-                    movieId={String(movie.id)}
-                    className="text-base font-black text-yellow-300 sm:text-lg"
-                  />
-                </div>
-
-                <MovieRatingSharePanel
-                  communityScore={
-                    aggregateRating?.count ? aggregateRating.score : null
-                  }
-                  genreNames={filterGenreNames}
+              <div className="mt-2 md:mt-4">
+                <PopScoreDisplay
+                  key={movie.id}
                   movieId={String(movie.id)}
-                  movieTitle={movie.title}
-                  posterPath={movie.poster_path}
-                  rateHref={rateHref}
-                  releaseDate={movie.release_date}
-                  runtimeMinutes={movie.runtime}
+                  initialScore={aggregateRating}
+                  variant="detail"
                 />
-
-                <div
-                  className={`grid gap-2 sm:gap-3 ${trailer ? "grid-cols-2" : ""}`}
-                >
-                  {trailer ? (
-                    <div className="[&>button]:w-full">
-                      <TrailerModalButton
-                        autoOpen={queryParams.trailer === "1"}
-                        className="inline-flex min-h-10 w-full items-center justify-center rounded-lg border border-yellow-400/50 bg-black/40 px-2 py-2 text-xs font-bold sm:min-h-11 sm:px-4 sm:text-sm text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10"
-                        moviePath={moviePath}
-                        movieTitle={movie.title}
-                        trailerKey={trailer.key}
-                        trailerTitle={trailer.name}
-                      />
-                    </div>
-                  ) : null}
-                  <AddToWatchlistButton
-                    movie={{
-                      genre: movie.genres[0]?.name,
-                      genreNames: filterGenreNames,
-                      movieId: String(movie.id),
-                      movieTitle: movie.title,
-                      posterPath: movie.poster_path,
-                      releaseDate: movie.release_date,
-                    }}
-                    className="inline-flex min-h-10 w-full items-center justify-center rounded-lg border border-yellow-400/50 bg-black/40 px-2 py-2 text-xs font-bold sm:min-h-11 sm:px-4 sm:text-sm text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10"
-                  />
-                </div>
-
               </div>
+            </div>
 
-              <p className="mt-8 max-w-3xl text-lg leading-8 text-gray-200">
-                {movie.overview || "No overview is available for this movie."}
-              </p>
+            <div className="col-span-2 max-w-2xl space-y-3 md:col-span-1 md:col-start-2">
+              <MovieRatingSharePanel
+                communityScore={
+                  aggregateRating?.count ? aggregateRating.score : null
+                }
+                genreNames={filterGenreNames}
+                movieId={String(movie.id)}
+                movieTitle={movie.title}
+                posterPath={movie.poster_path}
+                rateHref={rateHref}
+                releaseDate={movie.release_date}
+                runtimeMinutes={movie.runtime}
+              />
+
+              <div className="flex flex-wrap gap-2 [&>*]:grow md:[&>*]:grow-0">
+                {trailer ? (
+                  <TrailerModalButton
+                    autoOpen={queryParams.trailer === "1"}
+                    className={secondaryAction}
+                    compactLabel
+                    moviePath={moviePath}
+                    movieTitle={movie.title}
+                    trailerKey={trailer.key}
+                    trailerTitle={trailer.name}
+                  />
+                ) : null}
+                <AddToWatchlistButton
+                  movie={{
+                    genre: movie.genres[0]?.name,
+                    genreNames: filterGenreNames,
+                    movieId: String(movie.id),
+                    movieTitle: movie.title,
+                    posterPath: movie.poster_path,
+                    releaseDate: movie.release_date,
+                  }}
+                  className={secondaryAction}
+                  variant="detail"
+                />
+                <a href="#where-to-watch" className={secondaryAction}>
+                  {rentBuyOnly ? "Where to Watch · Rent or buy" : "Where to Watch"}
+                </a>
+              </div>
+            </div>
+
+            <div className="col-span-2 min-w-0 md:col-span-1 md:col-start-2">
+              {preview === overview ? (
+                <p className="max-w-3xl text-base leading-relaxed text-gray-200 md:text-lg">{overview}</p>
+              ) : (
+                <>
+                  <p className="hidden max-w-3xl text-lg leading-8 text-gray-200 md:block">{overview}</p>
+                  <details className="group text-base leading-relaxed text-gray-200 md:hidden">
+                    <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                      <span className="block group-open:hidden">{preview}…</span>
+                      <span className="inline-flex min-h-11 items-center text-sm font-bold text-yellow-300 underline underline-offset-4">
+                        <span className="group-open:hidden">Read more</span>
+                        <span className="hidden group-open:inline">Read less</span>
+                      </span>
+                    </summary>
+                    <p>{overview}</p>
+                  </details>
+                </>
+              )}
+
+              <WhereToWatchSection watchProviders={watchProviders} region={watchRegion} />
 
               {mainActors.length > 0 || directors.length > 0 ? (
                 <div className="mt-8 grid gap-5 text-gray-200 sm:grid-cols-2">
@@ -518,15 +563,6 @@ export async function MovieDetailPage({
                   ) : null}
                 </div>
               ) : null}
-
-              {watchProviders ? (
-                <WhereToWatchSection watchProviders={watchProviders} />
-              ) : (
-                <section id="where-to-watch" className="hidden scroll-mt-6 target:block">
-                  <h2 className="text-lg font-black text-white">Where to Watch</h2>
-                  <p className="mt-2 text-sm text-slate-300">Streaming availability is unavailable for this movie in your region.</p>
-                </section>
-              )}
             </div>
           </div>
 
