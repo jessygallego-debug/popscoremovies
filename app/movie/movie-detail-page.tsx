@@ -349,9 +349,7 @@ export async function MovieDetailPage({
   const trailer = getTrailer(movie);
   const watchRegion = resolveMovieRegion(requestHeaders, queryParams.region || cookieStore.get(MOVIE_REGION_COOKIE)?.value || queryParams.preferredRegion);
   const watchProviders = await getMovieWatchProviders(String(movie.id), watchRegion).catch(() => null);
-  const rentBuyOnly = watchProviders?.groups.length === 1 &&
-    watchProviders.groups[0].availability === "rent-buy";
-  const secondaryAction = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-yellow-400/50 bg-black/60 px-3 py-2 text-sm font-bold text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10";
+  const secondaryAction = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-yellow-400/50 bg-black/60 px-2.5 py-2 text-sm md:px-3 font-bold text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10";
   const overview = movie.overview || "No overview is available for this movie.";
   const preview = overview.length > 150 ? overview.slice(0, 151).replace(/\s+\S*$/, "") : overview;
   const canonical = movieCanonical(movie);
@@ -443,7 +441,7 @@ export async function MovieDetailPage({
             </div>
 
             <div>
-              <h1 className="text-[clamp(1.5rem,6vw,2.25rem)] font-black leading-tight [overflow-wrap:anywhere] md:text-5xl lg:text-6xl">{movie.title}</h1>
+              <h1 className="text-2xl font-black leading-tight [overflow-wrap:anywhere] sm:text-3xl md:text-4xl lg:text-5xl">{movie.title}</h1>
 
               {movie.tagline ? (
                 <p className="mt-3 hidden text-xl text-gray-300 md:block">{movie.tagline}</p>
@@ -486,36 +484,36 @@ export async function MovieDetailPage({
                 rateHref={rateHref}
                 releaseDate={movie.release_date}
                 runtimeMinutes={movie.runtime}
-              />
-
-              <div className="flex flex-wrap gap-2 [&>*]:grow md:[&>*]:grow-0">
-                {trailer ? (
-                  <TrailerModalButton
-                    autoOpen={queryParams.trailer === "1"}
+              >
+                <div className="flex flex-wrap gap-2 [&>*]:grow md:[&>*]:grow-0">
+                  {trailer ? (
+                    <TrailerModalButton
+                      autoOpen={queryParams.trailer === "1"}
+                      className={secondaryAction}
+                      compactLabel
+                      moviePath={moviePath}
+                      movieTitle={movie.title}
+                      trailerKey={trailer.key}
+                      trailerTitle={trailer.name}
+                    />
+                  ) : null}
+                  <AddToWatchlistButton
+                    movie={{
+                      genre: movie.genres[0]?.name,
+                      genreNames: filterGenreNames,
+                      movieId: String(movie.id),
+                      movieTitle: movie.title,
+                      posterPath: movie.poster_path,
+                      releaseDate: movie.release_date,
+                    }}
                     className={secondaryAction}
-                    compactLabel
-                    moviePath={moviePath}
-                    movieTitle={movie.title}
-                    trailerKey={trailer.key}
-                    trailerTitle={trailer.name}
+                    variant="detail"
                   />
-                ) : null}
-                <AddToWatchlistButton
-                  movie={{
-                    genre: movie.genres[0]?.name,
-                    genreNames: filterGenreNames,
-                    movieId: String(movie.id),
-                    movieTitle: movie.title,
-                    posterPath: movie.poster_path,
-                    releaseDate: movie.release_date,
-                  }}
-                  className={secondaryAction}
-                  variant="detail"
-                />
-                <a href="#where-to-watch" className={secondaryAction}>
-                  {rentBuyOnly ? "Where to Watch · Rent or buy" : "Where to Watch"}
-                </a>
-              </div>
+                  <a href="#where-to-watch" className={secondaryAction}>
+                    Where to Watch
+                  </a>
+                </div>
+              </MovieRatingSharePanel>
             </div>
 
             <div className="col-span-2 min-w-0 md:col-span-1 md:col-start-2">
@@ -526,7 +524,7 @@ export async function MovieDetailPage({
                   <p className="hidden max-w-3xl text-lg leading-8 text-gray-200 md:block">{overview}</p>
                   <details className="group text-base leading-relaxed text-gray-200 md:hidden">
                     <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-                      <span className="block group-open:hidden">{preview}…</span>
+                      <span className="line-clamp-3 group-open:hidden">{preview}…</span>
                       <span className="inline-flex min-h-11 items-center text-sm font-bold text-yellow-300 underline underline-offset-4">
                         <span className="group-open:hidden">Read more</span>
                         <span className="hidden group-open:inline">Read less</span>

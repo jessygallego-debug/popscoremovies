@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 const RatingSharePreview = dynamic(() => import("@/app/components/rating-share-preview"), { loading: () => <div role="status" className="mx-auto mt-5 aspect-[9/16] w-full max-w-[360px] rounded-2xl bg-[#090b0f] p-5 text-sm text-slate-400">Preparing preview…</div> });
@@ -30,6 +30,7 @@ type ShareRatingButtonProps = {
 };
 
 type MovieRatingSharePanelProps = {
+  children?: ReactNode;
   className?: string;
   communityScore?: number | null;
   genreNames?: string[];
@@ -46,6 +47,7 @@ export function getShareRatingLabel(score: number) {
 }
 
 export function MovieRatingSharePanel({
+  children,
   className = "",
   communityScore,
   genreNames = [],
@@ -101,25 +103,8 @@ export function MovieRatingSharePanel({
     };
   }, [movieId]);
 
-  if (isLoading) {
-    return (
-      <div className="min-h-16 animate-pulse rounded-[1.25rem] border border-yellow-200/30 bg-yellow-400/20 motion-reduce:animate-none" />
-    );
-  }
-
-  if (!rating) {
-    return (
-      <Link
-        href={rateHref}
-        className="flex min-h-16 items-center justify-between rounded-[1.25rem] border border-yellow-200/70 bg-[linear-gradient(135deg,#fde047_0%,#facc15_50%,#f59e0b_100%)] px-5 py-4 text-black shadow-2xl shadow-yellow-500/20 transition hover:-translate-y-0.5 hover:brightness-105 sm:px-6"
-      >
-        <span className="text-xl font-black sm:text-2xl">Rate This Movie</span>
-        <span aria-hidden="true" className="text-4xl font-black leading-none">›</span>
-      </Link>
-    );
-  }
-
   const logRewatch = () => {
+    if (!rating) return;
     setIsLoggingRewatch(true);
     setRewatchMessage("");
     logUserMovieRewatch({
@@ -142,51 +127,67 @@ export function MovieRatingSharePanel({
   };
 
   return (
-    <div
-      className={`rounded-xl border border-yellow-400/25 bg-yellow-400/10 p-3 ${className}`}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-black uppercase tracking-[0.16em] text-yellow-300">
-            Your Rating
-          </p>
-          <p className="mt-0.5 text-base font-black text-white">
-            {rating.popscore}% {getShareRatingLabel(rating.popscore)}
-          </p>
-        </div>
-        <ShareRatingButton
-          communityScore={communityScore}
-          movieId={movieId}
-          movieTitle={movieTitle}
-          popscore={rating.popscore}
-          posterPath={rating.posterPath ?? posterPath}
-          releaseDate={releaseDate}
-          genreNames={genreNames}
-          variant="compact"
-        />
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-yellow-400/15 pt-3">
-        <button
-          type="button"
-          disabled={isLoggingRewatch}
-          onClick={logRewatch}
-          className="inline-flex min-h-10 items-center justify-center rounded-xl border border-yellow-400/45 bg-black/35 px-4 text-sm font-black text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10 disabled:cursor-wait disabled:opacity-60"
+    <>
+      {isLoading ? (
+        <div className="min-h-16 animate-pulse rounded-[1.25rem] border border-yellow-200/30 bg-yellow-400/20 motion-reduce:animate-none" />
+      ) : !rating ? (
+        <Link
+          href={rateHref}
+          className="flex min-h-16 items-center justify-between rounded-[1.25rem] border border-yellow-200/70 bg-[linear-gradient(135deg,#fde047_0%,#facc15_50%,#f59e0b_100%)] px-5 py-4 text-black shadow-2xl shadow-yellow-500/20 transition hover:-translate-y-0.5 hover:brightness-105 sm:px-6"
         >
-          {isLoggingRewatch ? "Logging..." : "+ Log Rewatch"}
-        </button>
-        {rewatchMessage ? (
-          <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-300">
-            <span>{rewatchMessage}</span>
-            {rewatch ? (
-              <WatchDateEditor
-                watch={rewatch}
-                onChanged={(nextWatch) => setRewatch(nextWatch)}
-              />
+          <span className="text-xl font-black sm:text-2xl">Rate This Movie</span>
+          <span aria-hidden="true" className="text-4xl font-black leading-none">›</span>
+        </Link>
+      ) : null}
+      {children}
+      {rating ? (
+        <div
+          className={`rounded-xl border border-yellow-400/25 bg-yellow-400/10 p-3 ${className}`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-yellow-300">
+                Your Rating
+              </p>
+              <p className="mt-0.5 text-base font-black text-white">
+                {rating.popscore}% {getShareRatingLabel(rating.popscore)}
+              </p>
+            </div>
+            <ShareRatingButton
+              communityScore={communityScore}
+              movieId={movieId}
+              movieTitle={movieTitle}
+              popscore={rating.popscore}
+              posterPath={rating.posterPath ?? posterPath}
+              releaseDate={releaseDate}
+              genreNames={genreNames}
+              variant="compact"
+            />
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-yellow-400/15 pt-3">
+            <button
+              type="button"
+              disabled={isLoggingRewatch}
+              onClick={logRewatch}
+              className="inline-flex min-h-10 items-center justify-center rounded-xl border border-yellow-400/45 bg-black/35 px-4 text-sm font-black text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10 disabled:cursor-wait disabled:opacity-60"
+            >
+              {isLoggingRewatch ? "Logging..." : "+ Log Rewatch"}
+            </button>
+            {rewatchMessage ? (
+              <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-300">
+                <span>{rewatchMessage}</span>
+                {rewatch ? (
+                  <WatchDateEditor
+                    watch={rewatch}
+                    onChanged={(nextWatch) => setRewatch(nextWatch)}
+                  />
+                ) : null}
+              </div>
             ) : null}
           </div>
-        ) : null}
-      </div>
-    </div>
+        </div>
+      ) : null}
+    </>
   );
 }
 
