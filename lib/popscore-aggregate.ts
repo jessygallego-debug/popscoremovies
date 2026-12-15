@@ -96,7 +96,8 @@ async function supabaseFetch(path: string, options: RequestInit = {}) {
 export async function fetchRatingRows(
   tableName: "movie_ratings" | "ratings",
   movieIds?: string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  requireAvailable = false,
 ) {
   const rows: RatingRow[] = [];
   const filter = movieIds ? `movie_id=in.(${movieIds.map(id => encodeURIComponent(JSON.stringify(id))).join(",")})&` : "";
@@ -113,7 +114,7 @@ export async function fetchRatingRows(
       if (page.length < 1000) return rows;
     }
   } catch (error) {
-    if (!movieIds) throw error;
+    if (!movieIds || requireAvailable) throw error;
     return [];
   }
 }
