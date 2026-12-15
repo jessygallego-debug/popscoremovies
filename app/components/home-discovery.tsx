@@ -27,7 +27,7 @@ const outline = "inline-flex min-h-11 items-center justify-center rounded-full b
 
 function GenreNavigation({ active, query, search, topRated, totals }: { active?: string; query: string; search?: ReactNode; topRated: boolean; totals?: ReactNode }) {
   return (
-    <GenreSelector active={active} beforeToggle={search && <div className="col-span-2 mx-auto w-full max-w-xl py-5 sm:py-6 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:py-0">{search}</div>}
+    <GenreSelector active={active} beforeToggle={search && <div id="rate-movie-search" className="col-span-2 mx-auto w-full max-w-xl py-5 sm:py-6 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:py-0">{search}</div>}
       afterToggle={totals && <div className="min-w-0 empty:hidden lg:col-start-3 lg:row-start-1 lg:ml-3">{totals}</div>}
       className={search ? "mb-6 lg:mb-4" : "mb-6"}
       toolbarClassName={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 lg:gap-x-0 ${search ? "lg:grid-cols-[1fr_minmax(0,36rem)_1fr]" : "lg:flex lg:justify-between"}`}
@@ -86,7 +86,7 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
 
   function card(movie: MovieSummary, score = scores[String(movie.id)], comingSoon = false) {
     return <HomeMovieCard key={movie.id} movie={movie} score={score} rated={ratedIds?.has(String(movie.id)) ?? false}
-      signedIn={Boolean(user)} today={today} comingSoon={comingSoon} returnTo={returnTo} />;
+      today={today} comingSoon={comingSoon} returnTo={returnTo} />;
   }
 
   return (
@@ -96,13 +96,13 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
           Rate Movies <span className="text-yellow-400">Differently.</span>
         </h1>
         {showMarketing && <>
-          <p className="mx-auto mt-3 max-w-[38rem] text-sm leading-relaxed text-slate-300 sm:text-lg">Rate movies based on what matters. Discover your next favorite and connect with people who love movies as much as you do.</p>
+          <p className="mx-auto mt-3 max-w-[38rem] text-sm leading-relaxed text-slate-300 sm:text-lg">PopScore asks questions that fit the genre. For a documentary, rate how much insight it gave you.</p>
           <div className="mt-5 flex flex-wrap justify-center gap-3">
-            <Link href="/profile/edit?mode=signup&returnTo=%2F" className="inline-flex min-h-11 items-center justify-center rounded-full bg-yellow-400 px-5 text-sm font-extrabold text-slate-950 hover:bg-yellow-300">Get Started — Free</Link>
+            <button type="button" onClick={() => document.querySelector<HTMLInputElement>('#rate-movie-search input[name="query"]')?.focus()} className="inline-flex min-h-11 items-center justify-center rounded-full bg-yellow-400 px-5 text-sm font-extrabold text-slate-950 hover:bg-yellow-300">Rate a movie you know</button>
             <a href="#trending" className={outline}>Explore Movies</a>
           </div>
         </>}
-        {!searchWithGenres && <div className={showMarketing ? "mx-auto mt-5 max-w-xl text-left" : ""}>{search}</div>}
+        {!searchWithGenres && <div id="rate-movie-search" className={showMarketing ? "mx-auto mt-5 max-w-xl text-left" : ""}>{search}</div>}
       </section>
 
       {showMarketing && <section id="why-popscore" aria-label="Explore PopScore" className="mb-6 grid gap-1 border-y border-white/10 py-2 sm:grid-cols-3 sm:gap-4">
@@ -110,6 +110,17 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-5 shrink-0 text-yellow-400"><path d={feature.path} /></svg>
           <div><h2 className="text-sm font-bold sm:text-base">{feature.title}</h2><p className="text-xs text-slate-300 sm:text-sm">{feature.description}</p></div>
         </Link>)}
+      </section>}
+
+      {showMarketing && <section id="movie-dna-example" aria-labelledby="movie-dna-example-title"
+        className="mb-6 scroll-mt-6 rounded-2xl border border-purple-400/25 bg-purple-950/25 p-4 sm:p-5">
+        <p className="text-xs font-bold text-purple-200">Movie DNA example · Illustrative ratings</p>
+        <h2 id="movie-dna-example-title" className="mt-1 text-xl font-black">Action sequences stand out in your favorites</h2>
+        <p className="mt-1 text-sm text-slate-300">In this example, a fan scored action sequences 18 points higher in 4 favorite action movies than across all 10 action movies they fully rated.</p>
+        <div className="mt-2 flex flex-wrap items-center gap-x-4">
+          <Link href="/rate?movie=155&from=home&returnTo=%2F%23movie-dna-example" className="inline-flex min-h-11 items-center text-sm font-bold text-yellow-300 hover:underline">Rate a movie</Link>
+          <Link href="/movies/the-dark-knight-155?returnTo=%2F%23movie-dna-example" className="inline-flex min-h-11 items-center text-sm font-bold text-slate-200 hover:underline">The Dark Knight (2008)</Link>
+        </div>
       </section>}
 
       <div id="trending" className={searchWithGenres ? "scroll-mt-4 lg:pt-4" : "scroll-mt-4"}>

@@ -15,12 +15,16 @@ export default function RatingInfoPopover({
   const popoverId = useId();
   const titleId = `${popoverId}-title`;
   const descriptionId = `${popoverId}-description`;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLSpanElement>(null);
   const containerRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     if (!isOpen) {
       return;
     }
+
+    dialogRef.current?.focus();
 
     function handlePointerDown(event: PointerEvent) {
       if (!containerRef.current?.contains(event.target as Node)) {
@@ -31,6 +35,7 @@ export default function RatingInfoPopover({
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setIsOpen(false);
+        triggerRef.current?.focus();
       }
     }
 
@@ -44,8 +49,9 @@ export default function RatingInfoPopover({
   }, [isOpen]);
 
   return (
-    <span ref={containerRef} className="relative inline-flex">
+    <span ref={containerRef} className="inline-flex">
       <button
+        ref={triggerRef}
         type="button"
         aria-controls={popoverId}
         aria-expanded={isOpen}
@@ -59,13 +65,15 @@ export default function RatingInfoPopover({
       {isOpen ? (
         <span
           id={popoverId}
+          ref={dialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="false"
           aria-labelledby={titleId}
           aria-describedby={descriptionId}
-          className="absolute left-1/2 top-8 z-50 block w-[min(17rem,calc(100vw-3rem))] -translate-x-1/2 rounded-2xl border border-yellow-400/35 bg-slate-950/95 p-4 text-left shadow-2xl shadow-black/70 outline outline-1 outline-white/5 backdrop-blur motion-safe:animate-[ratingInfoIn_160ms_ease-out] sm:left-0 sm:w-80 sm:translate-x-0"
+          className="absolute left-0 top-8 z-50 block max-w-full w-80 rounded-2xl border border-yellow-400/35 bg-slate-950/95 p-4 text-left shadow-2xl shadow-black/70 outline outline-1 outline-white/5 backdrop-blur motion-safe:animate-[ratingInfoIn_160ms_ease-out]"
         >
-          <span className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-l border-t border-yellow-400/35 bg-slate-950 sm:left-3 sm:translate-x-0" />
+          <span className="absolute -top-1.5 left-3 h-3 w-3 rotate-45 border-l border-t border-yellow-400/35 bg-slate-950 sm:left-3 sm:translate-x-0" />
           <span
             id={titleId}
             className="relative block text-sm font-black text-yellow-300"

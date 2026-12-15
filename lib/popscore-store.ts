@@ -51,6 +51,14 @@ export function getPopScore(movieId: string): Promise<PopScoreAggregate | null> 
   return request;
 }
 
+export async function getCommunityPopScore(movieId: string) {
+  const [profileRows, legacyRows] = await Promise.all([
+    fetchRatingRows("movie_ratings", [movieId], undefined, true),
+    fetchRatingRows("ratings", [movieId], undefined, true),
+  ]);
+  return calculatePopScore(mergeRatingSources(profileRows, legacyRows));
+}
+
 export function subscribeToPopScoreUpdates(callback: () => void) {
   window.addEventListener(POPSCORE_RATINGS_UPDATED_EVENT, callback);
 

@@ -1,4 +1,4 @@
-import { matchesStreamingGenre, SUPERHERO_GENRE_FILTER_ID, type MovieSummary } from "./tmdb";
+import { matchesStreamingGenre, SUPERHERO_GENRE_FILTER_ID, type MovieSummary, type StreamingOffer } from "./tmdb";
 
 type SearchPage = { results?: MovieSummary[]; total_pages?: number };
 function normalizedTitle(value: string) {
@@ -20,7 +20,7 @@ async function concurrentMap<T, R>(items: T[], limit: number, run: (item: T) => 
 export async function searchStreamingCatalog(
   query: string, providerIds: number[], genre: string, page: number,
   searchPage: (query: string, page: number) => Promise<SearchPage>,
-  movieProviders: (movieId: number) => Promise<number[]>,
+  movieProviders: (movieId: number) => Promise<number[] | { streamingProviderIds: number[]; runtime: number; offers: StreamingOffer[] }>,
   sort = "popular",
   verifyGenre?: (movieId: number) => Promise<boolean>,
 ) {
@@ -38,10 +38,11 @@ export async function searchStreamingCatalog(
   let failedChecks = 0;
   const verified = await concurrentMap(candidates, 20, async movie => {
     try {
-      const ids = await movieProviders(movie.id);
-      if (!ids.some(id => providerIds.includes(id))) return null;
+      const available = await movieProviders(movie.id);
+      const availability = Array.isArray(available) ? { streamingProviderIds: available } : available;
+      if (!availability.streamingProviderIds.some(id => !providerIds.length || providerIds.includes(id))) return null;
       if (genre === SUPERHERO_GENRE_FILTER_ID && !(await verifyGenre?.(movie.id))) return null;
-      return { ...movie, streamingProviderIds: ids };
+      return { ...movie, ...availability };
     } catch {
       failedChecks++;
       return null;

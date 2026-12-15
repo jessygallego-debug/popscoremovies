@@ -7,6 +7,10 @@ export const howPopScoreWorks = [
 ];
 
 export const faqSections = [
+  { title: "In-Flight Movies", items: [
+    { question: "How do I find movies on my airline?", answer: "Open In-Flight Movies from Movie Match, choose an airline, and browse its publicly listed movies with PopScore ratings. Filter by genre or sort by Highest PopScore, Newest, or A–Z. Movies without ratings still appear." },
+    { question: "Are airline movie lists guaranteed for my flight?", answer: "No. Inflight entertainment varies by aircraft, route and flight. PopScore displays movie availability based on information made publicly available by each airline. Catalogs may be incomplete or change without notice. Check with your airline for your specific flight." },
+  ] },
   {
     title: "Getting Started",
     items: [
@@ -74,6 +78,7 @@ export const faqSections = [
     title: "Emails and Preferences",
     items: [
       { question: "What is the PopScore Monthly Watchlist email?", answer: "It is a monthly movie-picks email, separate from the personal Watchlist you save on the site. Manage the Monthly Watchlist email preference in Edit PopFile or use the unsubscribe link in the email." },
+      { question: "How do I log a movie without rating it?", answer: "Open the movie’s page and choose Log viewing. Pick the day you watched it and check This was a rewatch if it was a separate repeat viewing. Your Watch Journal uses the day you watched the movie." },
       { question: "What is the yearly movie recap email?", answer: "The annual recap summarizes your dated movie activity for the previous year and is scheduled for January 1. Manage the yearly recap preference in Edit PopFile or unsubscribe using the link in a recap email." },
     ],
   },

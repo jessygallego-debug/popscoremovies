@@ -1,5 +1,6 @@
 "use client";
 
+import ModalSurface from "@/app/components/modal-surface";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -162,7 +163,7 @@ export default function ProfileTopMovies({
   const dialog =
     isOpen && typeof document !== "undefined"
       ? createPortal(
-          <div
+          <ModalSurface onDismiss={() => { if (!isSaving) setIsOpen(false); }}
             className="fixed inset-0 z-[10000] flex items-start justify-center overflow-y-auto bg-black/80 p-3 py-8 backdrop-blur-sm sm:p-6 sm:py-14"
             role="dialog"
             aria-modal="true"
@@ -264,7 +265,7 @@ export default function ProfileTopMovies({
               </div>
               {status ? <p role="status" className="mt-3 text-center text-sm font-bold text-red-300">{status}</p> : null}
             </section>
-          </div>,
+          </ModalSurface>,
           document.body
         )
       : null;

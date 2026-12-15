@@ -114,6 +114,7 @@ type TmdbFetchOptions = {
   allowNotFound?: boolean;
   signal?: AbortSignal;
   revalidate?: number;
+  maxResponseAgeSeconds?: number;
 };
 
 const TMDB_BASE_URL = "https://api.themoviedb.org/3";
@@ -397,6 +398,13 @@ async function tmdbFetch<T>(
     return null;
   }
 
+  if (options.maxResponseAgeSeconds !== undefined) {
+    const age = response.headers.get("age");
+    const date = response.headers.get("date");
+    if ((age !== null && (!/^\d+$/.test(age) || Number(age) > options.maxResponseAgeSeconds)) ||
+        (date !== null && (!Number.isFinite(Date.parse(date)) ||
+          Date.now() - Date.parse(date) > options.maxResponseAgeSeconds * 1000))) return null;
+  }
   return parseTmdbJson<T>(response);
 }
 
@@ -447,9 +455,8 @@ function watchProviderPlatformKey(providerName: string) {
 function movieWatchProviderGroups(
   regionData: TmdbMovieWatchProviderRegion
 ): MovieWatchProviderGroup[] {
-  const seenProviderKeys = new Set<string>();
-
   return WATCH_PROVIDER_GROUPS.map((group) => {
+    const seenProviderKeys = new Set<string>();
     const providers = group.responseKeys
       .flatMap((responseKey) => regionData[responseKey] ?? [])
       .filter((provider) => {
@@ -915,14 +922,14 @@ export async function getRecommendationMovies(
   return movies.sort(compareLatestPopular).slice(0, requestedLimit);
 }
 
-export async function getMovie(id: string) {
+export async function getMovie(id: string, options: TmdbFetchOptions = {}) {
   if (id === String(IT_1990_POPSCORE_ID)) {
     return getIt1990();
   }
 
   if (!/^[1-9]\d*$/.test(id)) return null;
   const movie = await tmdbFetch<MovieDetails>(
-    `/movie/${id}?append_to_response=credits,videos,keywords`
+    `/movie/${id}?append_to_response=credits,videos,keywords`, options
   );
   return movie?.adult === true ? null : movie;
 }
@@ -1109,6 +1116,36 @@ export async function getMovieCollection(id: string) {
     ),
   };
 }
+
+// A bounded, complete title search for background identity matching. Unlike
+// discovery search, it never adds trending/fuzzy fallback movies.
+export async function getMatchingMovieCandidates(query: string) {
+  const movies: MovieSummary[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const params = new URLSearchParams({ query, include_adult: "false", language: "en-US", page: String(page) });
+    const data = await tmdbFetch<TmdbListResponse>(`/search/movie?${params}`, { signal: AbortSignal.timeout(15000) });
+    if (!data || !Array.isArray(data.results) || typeof data.total_pages !== "number" || !Number.isInteger(data.total_pages)) throw new Error("Movie matching search unavailable.");
+    if (data.total_pages > 10) return []; // Too broad: leave for administrator review.
+    movies.push(...data.results.filter(movie => movie.adult === false));
+    if (page >= data.total_pages) return uniqueMovies(movies);
+  }
+  throw new Error("Movie matching search incomplete.");
+}
+
+// Used only on the server by migration identity matching.
+export async function getMovieByImdbId(id: string) {
+  if (!/^tt\d{5,12}$/.test(id)) return null;
+  const data = await tmdbFetch<{ movie_results: MovieSummary[] }>(`/find/${id}?external_source=imdb_id`, { strict: true, signal: AbortSignal.timeout(15000) });
+  if (!data) throw new Error("Movie identifier lookup unavailable.");
+  const movies = data.movie_results.filter(movie => movie.adult === false);
+  return movies.length === 1 ? movies[0].id : null;
+}
+
+export async function getImportSeedRecommendations(ids: string[]) {
+  const results = await Promise.all(ids.slice(0, 3).filter(id => /^[1-9]\d*$/.test(id)).map(id => tmdbFetch<TmdbListResponse>(`/movie/${id}/recommendations?language=en-US&page=1`)));
+  return uniqueMovies(results.flatMap(result => result?.results ?? []).filter(movie => movie.adult === false));
+}
+
 export async function getStreamingSearchPage(query: string, page: number) {
   const params = new URLSearchParams({ query, page: String(page), include_adult: "false", language: "en-US" });
   const result = await tmdbFetch<TmdbListResponse>(`/search/movie?${params}`, { strict: true, signal: AbortSignal.timeout(15000) });
@@ -1118,9 +1155,75 @@ export async function getStreamingSearchPage(query: string, page: number) {
 
 export async function getStreamingSubscriptionIds(movieId: number, region: string) {
   const result = await tmdbFetch<TmdbMovieWatchProvidersResponse>(`/movie/${movieId}/watch/providers`, { strict: true, allowNotFound: true, signal: AbortSignal.timeout(15000), revalidate: 43200 });
-  if (!result) return []; // Removed movies have no verified subscription availability.
+  if (!result) return []; // A removed movie (404) has no verified subscription availability.
   return (result.results?.[region]?.flatrate ?? []).map(provider => provider.provider_id);
 }
+
+export type StreamingOffer = {
+  providerId: number;
+  providerName: string;
+  payment: "subscription" | "rent-buy";
+};
+
+export async function getMovieStreamingCoverage(movieId: number, region: string) {
+  const details = await tmdbFetch<Pick<MovieDetails, "adult" | "release_date" | "runtime"> & {
+    "watch/providers"?: TmdbMovieWatchProvidersResponse;
+  }>(`/movie/${movieId}?append_to_response=watch/providers`, {
+    strict: true, allowNotFound: true, signal: AbortSignal.timeout(8000), revalidate: 3600,
+  });
+  if (!details || details.adult || !details.release_date ||
+      details.release_date > new Date().toISOString().slice(0, 10)) return null;
+  const data = details["watch/providers"]?.results?.[region];
+  const offers = new Map<string, StreamingOffer>();
+  function add(providers: TmdbWatchProvider[], payment: StreamingOffer["payment"]) {
+    for (const provider of providers) {
+      if (!Number.isInteger(provider.provider_id) || !provider.provider_name?.trim()) continue;
+      offers.set(`${provider.provider_id}:${payment}`, {
+        providerId: provider.provider_id, providerName: provider.provider_name, payment,
+      });
+    }
+  }
+  add(data?.flatrate ?? [], "subscription");
+  add([...(data?.rent ?? []), ...(data?.buy ?? [])], "rent-buy");
+  const runtime = typeof details.runtime === "number" && Number.isFinite(details.runtime) && details.runtime > 0 ? details.runtime : null;
+  return { runtime, releaseDate: details.release_date, offers: [...offers.values()], availabilityKnown: Boolean(data && Array.isArray(data.flatrate)) || offers.size > 0 };
+}
+
+export async function getStreamingRuntimeAndOffers(movieId: number, region: string) {
+  const coverage = await getMovieStreamingCoverage(movieId, region);
+  return coverage?.runtime ? { ...coverage, runtime: coverage.runtime } : null;
+}
+
+// Use an uncached provider read for alert decisions. Sparse responses do not
+// establish that a subscription was removed.
+export async function getFreshStreamingInclusion(movieId: number, region: string) {
+  const checkedAt = new Date().toISOString();
+  const data = await tmdbFetch<TmdbMovieWatchProvidersResponse>(`/movie/${movieId}/watch/providers`, {
+    strict: true, allowNotFound: true, signal: AbortSignal.timeout(8000), revalidate: 0, maxResponseAgeSeconds: 900,
+  });
+  const result = data?.results?.[region];
+  if (!result || !Array.isArray(result.flatrate)) return { checkedAt, providers: null };
+  const providers = result.flatrate.map(offer => offer?.provider_id);
+  const hasEvidence = providers.length > 0 || [result.rent, result.buy, result.free, result.ads].some(list =>
+    Array.isArray(list) && list.some(offer => Number.isSafeInteger(offer?.provider_id) && offer.provider_id > 0));
+  return { checkedAt, providers: hasEvidence && providers.every(id => Number.isSafeInteger(id) && id > 0) ? providers : null };
+}
+
+export async function getRecentlyReleasedStreamingMovie(movie: MovieSummary, region: string, today: string) {
+  const details = await tmdbFetch<Pick<MovieSummary, "adult" | "release_date"> & {
+    "watch/providers"?: TmdbMovieWatchProvidersResponse;
+  }>(`/movie/${movie.id}?append_to_response=watch/providers`, {
+    signal: AbortSignal.timeout(8000),
+    revalidate: 43200,
+  });
+  if (!details?.release_date || details.release_date > today || details.adult) return null;
+  const providers = details["watch/providers"]?.results?.[region]?.flatrate ?? [];
+  return {
+    movie: { ...movie, release_date: details.release_date },
+    providers: providers.map(provider => provider.provider_id),
+  };
+}
+
 
 export async function getHomepageMovies(
   shelf: "trending" | "upcoming",
@@ -1152,19 +1255,4 @@ export async function getHomepageMovies(
       (shelf === "upcoming"
         ? movie.release_date > today && movie.release_date <= (params.get("release_date.lte") ?? "")
         : movie.release_date <= today));
-}
-
-export async function getRecentlyReleasedStreamingMovie(movie: MovieSummary, region: string, today: string) {
-  const details = await tmdbFetch<Pick<MovieSummary, "adult" | "release_date"> & {
-    "watch/providers"?: TmdbMovieWatchProvidersResponse;
-  }>(`/movie/${movie.id}?append_to_response=watch/providers`, {
-    signal: AbortSignal.timeout(8000),
-    revalidate: 43200,
-  });
-  if (!details?.release_date || details.release_date > today || details.adult) return null;
-  const providers = details["watch/providers"]?.results?.[region]?.flatrate ?? [];
-  return {
-    movie: { ...movie, release_date: details.release_date },
-    providers: providers.map(provider => provider.provider_id),
-  };
 }

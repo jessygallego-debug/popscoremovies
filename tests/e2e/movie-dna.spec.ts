@@ -1,14 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   calculateMovieDna,
   getEligibleMovieDnaRatings,
+  getMovieDnaSpotlight,
   getMovieDnaGenreFilters,
   getMovieDnaGenreQuestionAverages,
   getMovieDnaRatingsForGenre,
   type MovieDnaRating,
 } from "../../lib/movie-dna";
+
+import { GENRE_RATING_CONFIGS } from "../../lib/genre-rating-config";
 
 const coreWeights = [
   { key: "story", weight: 0.3 },
@@ -55,6 +58,51 @@ function rating(
     ),
   };
 }
+
+function actionSpotlightRatings() {
+  const questions = GENRE_RATING_CONFIGS.action.questions;
+  return Array.from({ length: 12 }, (_, index) => {
+    const film = rating(index === 0 ? "155" : String(200 + index), {
+      genre: "action", popscore: index < 5 ? 96 : 68, updated: new Date(Date.UTC(2026, 0, index + 1)).toISOString(),
+    });
+    return {
+      ...film,
+      movieTitle: index === 0 ? "The Dark Knight" : film.movieTitle,
+      weights: [...questions],
+      ratings: Object.fromEntries(questions.map(question => [
+        question.key, question.key === "actionSequences" ? (index < 5 ? 5 : 2) : 4,
+      ])),
+    };
+  });
+}
+
+test("spotlight uses actual genre-question evidence and ignores incomplete and imported ratings", () => {
+  const ratings = actionSpotlightRatings();
+  expect(getMovieDnaSpotlight(calculateMovieDna(ratings))).toEqual({
+    label: "Action: Action Sequences", lift: 35, favoriteCount: 5, count: 12,
+    film: { id: "155", title: "The Dark Knight" },
+  });
+  expect(getMovieDnaSpotlight(calculateMovieDna(ratings.slice(0, 5)))).toBeNull();
+  const noContrast = ratings.map(item => ({ ...item, ratings: { ...item.ratings, actionSequences: 5 } }));
+  expect(getMovieDnaSpotlight(calculateMovieDna(noContrast))).toBeNull();
+  const imported = ratings.slice(0, 5).map(item => ({ ...item, popscore: 100, ratingSource: "letterboxd_import" }));
+  const incomplete = { ...ratings[5], ratings: { story: 4 } };
+  expect(getMovieDnaSpotlight(calculateMovieDna([...imported, incomplete, ...ratings.slice(6)]))).toBeNull();
+});
+
+test("public Movie DNA example starts the guest rating flow", async ({ page }) => {
+  test.skip(!process.env.PLAYWRIGHT_GUEST_RATING_FIXTURE, "Requires the isolated movie catalog");
+  await page.goto("/");
+  const example = page.getByRole("region", { name: "Action sequences stand out in your favorites" });
+  await expect(example.getByText(/Illustrative ratings/)).toBeVisible();
+  await expect(example.getByRole("link", { name: "The Dark Knight (2008)" })).toHaveAttribute("href", /the-dark-knight-155/);
+  await expect(example.getByRole("link", { name: "Rate a movie", exact: true })).toHaveAttribute("href", /movie=155/);
+  await example.getByRole("link", { name: "The Dark Knight (2008)" }).click();
+  await expect(page).toHaveURL(/the-dark-knight-155/);
+  await page.getByRole("link", { name: "Rate This Movie" }).click();
+  await expect(page).toHaveURL(url => url.pathname === "/rate" && url.searchParams.get("movie") === "155");
+  await expect(page.getByRole("heading", { name: "Rate This Movie" })).toBeVisible();
+});
 
 function dnaFor(story: number, acting: number, rewatch: number) {
   return calculateMovieDna(
@@ -356,6 +404,58 @@ test.describe("Movie DNA PopFile UI", () => {
     "Requires public Supabase browser configuration."
   );
 
+test("owner previews one genuine spotlight and shares or downloads a private Story", async ({ page }) => {
+  await mockPopFile(page, actionSpotlightRatings());
+  await page.goto("/profile/movie_fan#movie-dna");
+  const section = page.locator("#movie-dna");
+  await expect(section.getByRole("heading", { name: "Action: Action Sequences" })).toBeVisible();
+  await expect(section.getByText(/5 favorites across 12 fully rated movies/)).toBeVisible();
+  const open = section.getByRole("button", { name: "Share My Movie DNA" });
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: "Share Movie DNA" });
+  await expect(dialog.getByRole("button", { name: "Story / Reel · 9:16" })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByText("+35 points in my favorites")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: /Rate a movie/ })).toHaveAttribute("href", "/movies/the-dark-knight-155");
+  await expect(dialog.getByText("movie_fan", { exact: false })).toHaveCount(0);
+
+  await page.evaluate(() => {
+    Object.defineProperties(navigator, {
+      canShare: { configurable: true, value: () => true },
+      share: { configurable: true, value: (data: ShareData) => {
+        document.body.dataset.dnaShare = JSON.stringify({ name: data.files?.[0]?.name, url: data.url, text: data.text });
+        return Promise.resolve();
+      }},
+    });
+  });
+  await dialog.getByRole("button", { name: "Share", exact: true }).click();
+  await expect.poll(() => page.locator("body").getAttribute("data-dna-share")).toContain("/movies/the-dark-knight-155");
+  await expect.poll(() => page.locator("body").getAttribute("data-dna-share")).not.toContain("movie_fan");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "canShare", { configurable: true, value: () => false });
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true, value: { writeText: () => Promise.reject(new Error("Fixture clipboard unavailable")) },
+    });
+  });
+  await dialog.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(dialog.getByRole("status")).toHaveText("You can download the image to share it.");
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download Image" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("movie-dna-spotlight-story.png");
+  const png = readFileSync((await file.path())!);
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1920]);
+  await page.keyboard.press("Escape");
+  await expect(open).toBeFocused();
+
+  await page.unrouteAll({ behavior: "wait" });
+  await mockPopFile(page, actionSpotlightRatings(), { profileUserId: "other-profile" });
+  await page.reload();
+  await expect(page.locator("#movie-dna").getByRole("heading", { name: "Your Movie DNA" })).toBeVisible();
+  await expect(page.locator("#movie-dna").getByRole("button", { name: /Share.*DNA/ })).toHaveCount(0);
+  await expect(page.locator("#movie-dna").getByRole("heading", { name: "Action: Action Sequences" })).toHaveCount(0);
+  await expect(page.locator("#movie-dna").getByRole("link", { name: "Rate a movie", exact: true })).toHaveAttribute("href", "/#rate-movie-search");
+});
+
 test("shows the zero and progress unlock states", async ({ page }) => {
   await mockPopFile(page, []);
   await page.goto("/profile/movie_fan#movie-dna");
@@ -365,7 +465,13 @@ test("shows the zero and progress unlock states", async ({ page }) => {
   await mockPopFile(page, browserRatings.slice(0, 3));
   await page.reload();
   await expect(page.getByText("Your Movie DNA is still forming.")).toBeVisible();
-  await expect(page.getByText("3 movies fully rated")).toBeVisible();
+  await expect(page.getByText("3 movies fully rated · 5 to unlock")).toBeVisible();
+
+  await page.unrouteAll({ behavior: "wait" });
+  await mockPopFile(page, actionSpotlightRatings().slice(0, 5));
+  await page.reload();
+  await expect(page.getByText(/5 of 10 full ratings toward a possible movie personality/)).toBeVisible();
+  await expect(page.getByText("Movie DNA spotlight", { exact: true })).toHaveCount(0);
 });
 
 test("Stats labels the overview and rating streaks", async ({ page }) => {
@@ -381,7 +487,7 @@ test("Stats labels the overview and rating streaks", async ({ page }) => {
   await mockPopFile(page, proRatings);
   await page.goto("/profile/movie_fan");
 
-  await expect(page.getByText("Longest Streak", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Longest streak · \d+ days?$/)).toBeVisible();
   await expect(page.getByText("Current Streak", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Stats", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "PopScore Stats" })).toBeVisible();
@@ -515,7 +621,7 @@ test("renders the full Movie DNA, links, filters, and share/download controls", 
   });
   await page.goto("/profile/movie_fan#movie-dna");
   await expect(page.getByRole("heading", { name: "Your Movie DNA", exact: true })).toBeVisible();
-  await expect(page.getByText("Your Movie DNA is still forming", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Early patterns ·/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Most Rated Genres" })).toBeVisible();
   await page
     .locator("#movie-dna summary")
@@ -669,7 +775,7 @@ test("Movie DNA is responsive and produces desktop and mobile screenshots", asyn
   await page.goto("/profile/movie_fan#movie-dna");
   const section = page.locator("#movie-dna");
   await expect(section).toBeVisible();
-  const favoriteGenre = section.locator("article").first().getByText("Adventure", { exact: true });
+  const favoriteGenre = section.getByRole("definition").filter({ hasText: /^Adventure$/ });
   const getFavoriteGenreLineCount = () =>
     favoriteGenre.evaluate((element) => {
       const range = document.createRange();
@@ -796,9 +902,11 @@ for (const width of [390, 1280]) {
     const movieLink = page.locator("#top-five-movies a").first();
     const movieUrl = new URL((await movieLink.getAttribute("href"))!, "http://localhost");
     expect(movieUrl.searchParams.get("returnTo")).toBe("/profile/movie_fan?tab=stats#top-five-movies");
-    await expect(page.getByRole("button", { name: /share/i })).toHaveCount(0);
+    const personalShare = page.getByRole("button", { name: /share.*(?:movie dna|top 5|activity|rating)/i });
+    await expect(page.getByRole("button", { name: "Share PopFile" })).toBeVisible();
+    await expect(personalShare).toHaveCount(0);
     await page.getByRole("button", { exact: true, name: "Ratings" }).click();
-    await expect(page.getByRole("button", { name: /share/i })).toHaveCount(0);
+    await expect(personalShare).toHaveCount(0);
     expect(snapshotRequests).toEqual([]);
   });
 }

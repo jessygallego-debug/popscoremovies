@@ -10,6 +10,8 @@ import { movieFilterGenreTmdbIdForKey } from "@/lib/profile-config";
 import { addToWatchlist, getUserRatings, getWatchlist, removeFromWatchlist, type WatchlistMovie } from "@/lib/profile-store";
 import { MOVIE_GENRE_FILTERS } from "@/lib/tmdb";
 import WatchlistCard from "./watchlist-card";
+import { useWatchlistAvailability } from "./use-watchlist-availability";
+import WatchlistAlertPilot from "./watchlist-alert-pilot";
 
 const sortOptions = [
   ["added-desc", "Recently Added"],
@@ -46,6 +48,9 @@ function PersonalWatchlist({ userId }: { userId: string }) {
   const [retry, setRetry] = useState(0);
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState<string>();
+  const [onMyServices, setOnMyServices] = useState(false);
+  const [runtime, setRuntime] = useState<number>();
+  const availability = useWatchlistAvailability((movies ?? []).map(movie => movie.movieId));
   const [sort, setSort] = useState<Sort>("added-desc");
   const [notice, setNotice] = useState<{ text: string; undo?: WatchlistMovie; error?: boolean }>();
   const pending = useRef(new Set<string>());
@@ -71,7 +76,7 @@ function PersonalWatchlist({ userId }: { userId: string }) {
     pending.current.add(movie.movieId);
     setMovies(current => current?.filter(item => item.movieId !== movie.movieId));
     try {
-      await removeFromWatchlist(movie.movieId);
+      if (!(await removeFromWatchlist(movie.movieId, userId))) throw new Error("Account changed.");
       setNotice({ text: `${movie.movieTitle} removed.`, undo: movie });
     } catch {
       setMovies(current => [...(current ?? []), movie]);
@@ -98,8 +103,13 @@ function PersonalWatchlist({ userId }: { userId: string }) {
   }
 
   const search = query.trim().toLocaleLowerCase();
-  const visible = (movies ?? []).filter(movie => (!active || genreIndex.get(movie.movieId)?.has(active)) &&
-    (!search || movie.movieTitle.toLocaleLowerCase().includes(search)));
+  const visible = (movies ?? []).filter(movie => {
+    const coverage = availability.coverage.get(movie.movieId);
+    return (!active || genreIndex.get(movie.movieId)?.has(active)) &&
+      (!search || movie.movieTitle.toLocaleLowerCase().includes(search)) &&
+      (!onMyServices || coverage?.offers.some(availability.matches)) &&
+      (!runtime || (coverage?.runtime && coverage.runtime <= runtime));
+  });
   visible.sort((a, b) => {
     const byAdded = Date.parse(b.created_at) - Date.parse(a.created_at);
     if (sort === "added-asc") return -byAdded;
@@ -114,6 +124,7 @@ function PersonalWatchlist({ userId }: { userId: string }) {
 
   return <>
     <WatchlistHeading count={movies?.length} />
+    <WatchlistAlertPilot userId={userId} country={availability.country} services={[...availability.serviceIds]} />
     {notice && <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <span role={notice.error ? "alert" : "status"} className={notice.error ? "text-amber-300" : "text-slate-300"}>{notice.text}</span>
       {notice.undo && <button type="button" className="min-h-9 font-bold text-yellow-300 underline" onClick={() => void undo(notice.undo!)}>Undo</button>}
@@ -142,13 +153,29 @@ function PersonalWatchlist({ userId }: { userId: string }) {
             selectedValue={sort} options={sortOptions.map(([value, label]) => ({ value, label }))}
             onSelect={value => setSort(value as Sort)} />
         </div>
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <label className="flex min-h-11 items-center gap-2 text-sm font-bold">
+            <input type="checkbox" checked={onMyServices} onChange={event => setOnMyServices(event.target.checked)} className="accent-yellow-400" />
+            On my services
+          </label>
+          <label className="flex items-center gap-2 text-sm font-bold">
+            Runtime limit
+            <select className={control} value={runtime ?? ""} onChange={event => setRuntime(Number(event.target.value) || undefined)}>
+              <option value="">Any length</option>
+              {[90, 105, 120, 150, 180].map(limit => <option key={limit} value={limit}>{limit} minutes</option>)}
+            </select>
+          </label>
+          <Link href="/streaming" className="text-sm font-bold text-yellow-300 hover:underline">Manage streaming services</Link>
+        </div>
+        <p className="mb-3 text-xs text-slate-400">Availability in {availability.country} from JustWatch. {onMyServices && !availability.serviceIds.size ? "Select streaming services to see what your subscriptions include." : availability.incomplete ? "Some titles could not be checked." : ""}</p>
         <GenreSelector active={active} genres={genreOptions} onSelect={setGenre} className="mb-4" />
-        {!visible.length ? <section className="py-5">
+        {!visible.length && availability.loading && (onMyServices || runtime) ? <p role="status" className="text-sm text-slate-300">Checking saved movies…</p> : !visible.length ? <section className="py-5">
             <h2 className="text-lg font-bold">No matching movies</h2>
-            <p className="mt-1 text-sm text-slate-300">Try a different search or genre.</p>
-            <button type="button" className="mt-3 min-h-10 text-sm font-bold text-yellow-300 underline" onClick={() => { setQuery(""); setGenre(undefined); }}>Clear Filters</button>
+            <p className="mt-1 text-sm text-slate-300">Try a different search or genre, or relax the service and runtime filters.</p>
+            <button type="button" className="mt-3 min-h-10 text-sm font-bold text-yellow-300 underline" onClick={() => { setQuery(""); setGenre(undefined); setOnMyServices(false); setRuntime(undefined); }}>Clear Filters</button>
           </section> : <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-            {visible.map(movie => <WatchlistCard key={movie.movieId} movie={movie} score={scores[movie.movieId]} today={today}
+            {visible.map(movie => <WatchlistCard key={movie.movieId} movie={movie} score={scores[movie.movieId]} today={today} country={availability.country}
+              coverage={availability.coverage.get(movie.movieId)}
               rated={ratedIds.has(movie.movieId)} onRemove={() => void remove(movie)} />)}
           </div>}
       </>}

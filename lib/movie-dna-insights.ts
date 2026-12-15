@@ -4,6 +4,8 @@ import { normalizeProfileGenreKey } from "./profile-config";
 import { isDocumentaryQuestionnaire, ratingToPercent } from "./rating-score";
 
 export const MOVIE_DNA_VERSION = 3;
+export const MOVIE_DNA_UNLOCK_COUNT = 5;
+export const MOVIE_DNA_PERSONALITY_MIN_COUNT = 10;
 export type DnaStage = "forming" | "early" | "developing" | "established";
 export type DnaSignal = {
   key: string; label: string; count: number; favoriteCount: number;
@@ -170,10 +172,10 @@ function analyze(ratings: MovieDnaRating[], now: Date) {
   const thrills = candidates.find(c => c.family === "thrills");
   if (specialist && thrills && specialist.confidence >= thrills.confidence * 0.85) thrills.confidence *= 0.8;
   candidates.sort((a, b) => b.confidence - a.confidence || a.name.localeCompare(b.name));
-  let winner = usable && ratings.length >= 10 && candidates[0]?.confidence >= 0.35
+  let winner = usable && ratings.length >= MOVIE_DNA_PERSONALITY_MIN_COUNT && candidates[0]?.confidence >= 0.35
     && (!candidates[1] || candidates[0].confidence - candidates[1].confidence >= 0.035
       || candidates[0].family === candidates[1].family) ? candidates[0] : null;
-  if (!winner && usable && ratings.length >= 10 && candidates[0]?.confidence >= 0.35
+  if (!winner && usable && ratings.length >= MOVIE_DNA_PERSONALITY_MIN_COUNT && candidates[0]?.confidence >= 0.35
     && candidates[1]?.confidence >= 0.35 && candidates[0].confidence - candidates[1].confidence < 0.035) {
     const pair = candidates.slice(0, 2).sort((a, b) => a.family.localeCompare(b.family));
     winner = { name: pair.map(c => c.name.replace(/^The /, "")).join(" + "),
@@ -203,7 +205,7 @@ function analyze(ratings: MovieDnaRating[], now: Date) {
   // Multiple era labels describe the same underlying pattern; keep only one.
   let hasEra = false;
   const seen = new Set<string>();
-  const loveTraits = usable && ratings.length >= 10 ? traits.filter(t => {
+  const loveTraits = usable && ratings.length >= MOVIE_DNA_PERSONALITY_MIN_COUNT ? traits.filter(t => {
     if (winner && repeatsPersonality(t.key, winner.family)) return false;
     const family = t.key.startsWith("genre:") ? t.key.slice(6) : t.key.includes(":") ? t.key.split(":")[0] : t.key;
     if (seen.has(family)) return false;
@@ -228,14 +230,14 @@ export function inferMovieDna(ratings: MovieDnaRating[], now = new Date()): Movi
     else if (!winner || prior.family !== winner.family) winner = prior;
   }
   const confidence = winner?.confidence ?? Math.max(0, ...result.loveTraits.map(t => t.confidence));
-  const stage: DnaStage = native.length < 5 ? "forming" : native.length < 15 ? "early"
+  const stage: DnaStage = native.length < MOVIE_DNA_UNLOCK_COUNT ? "forming" : native.length < 15 ? "early"
     : native.length < 30 || confidence < 0.55 ? "developing" : "established";
   return { algorithmVersion: MOVIE_DNA_VERSION, stage, confidence,
     favoriteMovieIds: result.selected.map(r => r.movieId), favoriteMethod: result.favoriteMethod,
     dimensionSignals: result.dimensions, genreSignals: result.genreSignals, eraSignals: result.eraSignals,
     candidates: result.candidates, loveTraits: result.loveTraits.filter(t => !winner || !repeatsPersonality(t.key, winner.family)),
     personality: winner?.name ?? null,
-    personalityLabel: winner?.name ?? (native.length >= 30 ? "Your Taste Has Many Sides" : native.length >= 10 ? "Your Movie Taste Is Taking Shape" : "Still forming"),
+    personalityLabel: winner?.name ?? (native.length >= 30 ? "Your Taste Has Many Sides" : native.length >= MOVIE_DNA_PERSONALITY_MIN_COUNT ? "Your Movie Taste Is Taking Shape" : "Still forming"),
     personalityDescription: winner ? `${stage === "established" ? "" : "An emerging pattern: "}${winner.description}`
       : native.length >= 30 ? "You have an established rating history, but no single personality stands out clearly. Your preferences can span several styles without fitting one label."
       : "Keep rating movies and PopScore will learn what separates the movies you like from the movies you love.",

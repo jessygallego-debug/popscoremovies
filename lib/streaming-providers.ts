@@ -1,3 +1,5 @@
+export const STREAMING_PREFERENCES_KEY = "popscore.streaming.v1";
+
 export type StreamingProvider = {
   provider_id: number;
   provider_name: string;
@@ -6,7 +8,7 @@ export type StreamingProvider = {
   display_priority?: number;
 };
 
-function serviceName(name: string) {
+export function streamingServiceName(name: string) {
   let cleaned = name.trim();
   // Some provider names put an ad-plan suffix after the channel suffix.
   for (let pass = 0; pass < 3; pass++) {
@@ -58,7 +60,7 @@ export function groupStreamingProviders(providers: StreamingProvider[]) {
   for (const provider of providers) {
     // Storefronts sell/rent individual titles and are not subscription catalogs.
     if (isPurchaseStorefront(provider.provider_name)) continue;
-    const name = serviceName(provider.provider_name);
+    const name = streamingServiceName(provider.provider_name);
     const key = name.toLowerCase();
     const existing = groups.get(key);
     const ids = provider.provider_ids ?? [provider.provider_id];

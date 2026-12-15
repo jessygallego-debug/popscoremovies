@@ -4,7 +4,7 @@ import ScrollMemory from "@/app/components/scroll-memory";
 import "@/app/components/home-discovery.css";
 import StreamingPicks from "./streaming-picks";
 
-export const metadata: Metadata = { title: "Streaming Picks | PopScore", description: "Find recent and popular movies included with streaming subscriptions.", alternates: { canonical: "/streaming" } };
+export const metadata: Metadata = { title: "Streaming Picks | PopScore", description: "Browse streaming subscriptions and find Tonight picks by country, service and runtime.", alternates: { canonical: "/streaming" } };
 
 export default function StreamingPage() {
   return <main className="min-h-screen bg-background px-5 py-6 text-foreground sm:px-8"><div className="home-frame mx-auto max-w-[1500px]">

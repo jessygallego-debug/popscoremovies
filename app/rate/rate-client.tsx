@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { track } from "@vercel/analytics";
 import MoviePosterImage from "@/app/components/movie-poster-image";
 import ProfileMenu from "@/app/components/profile-menu";
 import RatingInfoPopover from "@/app/components/rating-info-popover";
@@ -10,10 +11,15 @@ import ShareRatingButton from "@/app/components/share-rating-button";
 import WatchDateEditor from "@/app/components/watch-date-editor";
 import {
   getCurrentProfile,
+  getCurrentUser,
+  getProfileByUserId,
+  getUserRatings,
+  getSupabaseAccessToken,
+  POPSCORE_WATCHES_UPDATED_EVENT,
   movieWatchDateKey,
   removeFromWatchlist,
   saveMovieRatingGenreVote,
-  saveUserMovieRating,
+  type SavedUserMovieRating,
   type UserMovieWatch,
   type UserMovieRatingSource,
 } from "@/lib/profile-store";
@@ -23,7 +29,8 @@ import {
   GENRE_RATING_CONFIGS,
   type GenreKey as RatingGenreKey,
 } from "@/lib/genre-rating-config";
-import { notifyPopScoreUpdates, ratingToPercent } from "@/lib/popscore-store";
+import { notifyPopScoreUpdates } from "@/lib/popscore-store";
+import { calculateRatingScore, isRatingDraftExpired, parseRatingDraft, ratingDraftKey, ratingQuestionVersion, updateRatingDraft, type RatingDraft } from "@/lib/rating-draft";
 import {
   REVIEW_COMMENT_MAX_LENGTH,
   validateReviewComment,
@@ -72,10 +79,11 @@ type GenreEntry = [GenreKey, (typeof genreConfigs)[GenreKey]];
 
 type RateClientProps = {
   movieId?: string;
+  resumeId?: string;
+  entrySource?: string;
   movieGenreNames?: string[];
   moviePosterPath?: string | null;
   movieReleaseDate?: string | null;
-  movieRuntimeMinutes?: number | null;
   initialGenre: GenreKey;
   genreChoiceOptions?: GenreKey[];
   lockGenre: boolean;
@@ -157,10 +165,11 @@ function addRecentlyRatedMovie(path: string, movieId: string) {
 
 export default function RateClient({
   movieId,
+  resumeId,
+  entrySource,
   movieGenreNames,
   moviePosterPath,
   movieReleaseDate,
-  movieRuntimeMinutes,
   initialGenre,
   genreChoiceOptions = [],
   lockGenre,
@@ -177,16 +186,92 @@ export default function RateClient({
   const [submittedWatch, setSubmittedWatch] = useState<UserMovieWatch | null>(null);
   const [submitMessage, setSubmitMessage] = useState("");
 
-  const currentGenre = genreConfigs[selectedGenre];
-  const allAnswered = currentGenre.questions.every((q) => ratings[q.key]);
-  const hasSubmittedScore = submittedScore !== null;
+  const [preview, setPreview] = useState(false);
+  const [showReview, setShowReview] = useState(false);
+  const [account, setAccount] = useState<{ id: string | null; hasProfile: boolean }>();
+  const [draftMessage, setDraftMessage] = useState("");
+  const [saveResult, setSaveResult] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const saving = useRef(false);
+  const started = useRef(false);
+  const activeDraft = useRef<RatingDraft | null>(null);
+  const previewHeading = useRef<HTMLHeadingElement>(null);
+  const answerForm = useRef<HTMLDivElement>(null);
+  const genreOptions = JSON.stringify(genreChoiceOptions);
+  const answerCount = Object.keys(ratings).length;
 
-  const popScore = Math.round(
-    currentGenre.questions.reduce((total, question) => {
-      const rating = ratings[question.key] || 0;
-      return total + question.weight * ratingToPercent(rating, selectedGenre, currentGenre.questions);
-    }, 0) * 100
-  );
+  useEffect(() => {
+    let current = true;
+    async function restore() {
+      const user = await getCurrentUser();
+      const profile = user ? await getProfileByUserId(user.id) : null;
+      if (!current) return;
+      const owner = user?.id ?? null;
+      setAccount({ id: owner, hasProfile: Boolean(profile) });
+      if (!movieId) return;
+      const alternatives = JSON.parse(genreOptions) as GenreKey[];
+      const allowedGenres = alternatives.length > 1 ? alternatives : [initialGenre];
+      try {
+        const ownKey = ratingDraftKey(movieId, owner);
+        const guestKey = ratingDraftKey(movieId, null);
+        const readDraft = (key: string, draftOwner: string | null) =>
+          parseRatingDraft(localStorage.getItem(key), movieId, draftOwner, allowedGenres, returnTo, undefined, entrySource);
+        const ownDraft = readDraft(ownKey, owner);
+        let restored = resumeId ? (ownDraft?.id === resumeId ? ownDraft : null) : ownDraft;
+        if (resumeId && !restored && owner && !ownDraft) {
+          const claimGuestDraft = () => {
+            if (!current) return null;
+            const currentDraft = readDraft(ownKey, owner);
+            if (currentDraft) return currentDraft.id === resumeId ? currentDraft : null;
+            const guestDraft = readDraft(guestKey, null);
+            if (guestDraft?.id !== resumeId) return null;
+            const claimed = { ...guestDraft, owner };
+            localStorage.setItem(ownKey, JSON.stringify(claimed));
+            localStorage.removeItem(guestKey);
+            return claimed;
+          };
+          restored = navigator.locks ? await navigator.locks.request(guestKey, claimGuestDraft) : claimGuestDraft();
+        }
+        if (!current) return;
+        if (restored) {
+          activeDraft.current = restored;
+          setSelectedGenre(restored.genre);
+          setRatings(restored.answers);
+          setPreview(restored.preview);
+          started.current = Object.keys(restored.answers).length > 0;
+        } else if (resumeId || localStorage.getItem(ownKey)) {
+          setDraftMessage("That draft is unavailable in this browser or account, has expired, or uses different questions. You can start again below.");
+        }
+      } catch {
+        setDraftMessage("This browser could not restore the draft. You can answer the questions again.");
+      }
+    }
+    void restore().catch(() => {
+      if (current) setDraftMessage("Could not check your sign-in. Refresh before saving.");
+    });
+    return () => { current = false; };
+  }, [entrySource, genreOptions, initialGenre, movieId, resumeId, returnTo]);
+
+  function keepDraft(genre: GenreKey, answers: Record<string, number>, showPreview: boolean) {
+    if (!movieId || !account) return null;
+    const draft = updateRatingDraft(activeDraft.current, {
+      movieId, owner: account.id, genre, answers, preview: showPreview, returnTo, entrySource,
+    });
+    activeDraft.current = draft;
+    try {
+      localStorage.setItem(ratingDraftKey(movieId, account.id), JSON.stringify(draft));
+      setDraftMessage("");
+      return draft;
+    } catch {
+      setDraftMessage("This browser could not keep your draft. Allow site storage to resume after signing in.");
+      return null;
+    }
+  }
+
+  const currentGenre = genreConfigs[selectedGenre];
+  const score = calculateRatingScore(selectedGenre, ratings);
+  const popScore = score ?? 0;
+  const hasSubmittedScore = submittedScore !== null;
 
   const genresToShow: GenreEntry[] = genreChoiceOptions.length > 1
     ? genreChoiceOptions.map((genre) => [genre, genreConfigs[genre]])
@@ -214,78 +299,125 @@ export default function RateClient({
   const moviePosterSrc = posterUrl(moviePosterPath ?? null);
   const releaseYear = movieReleaseYear(movieReleaseDate);
 
-  const handleSubmit = () => {
-    if (!movieId || !allAnswered) {
+  async function handleSubmit() {
+    if (!movieId || score === null || !preview || !account || saving.current || hasSubmittedScore) return;
+    if (activeDraft.current && isRatingDraftExpired(activeDraft.current)) {
+      setDraftMessage("This draft expired. Answer the questions again to save a new rating.");
+      activeDraft.current = null;
+      setRatings({});
+      setPreview(false);
+      return;
+    }
+    if (!account.hasProfile) {
+      const draft = keepDraft(selectedGenre, ratings, true);
+      if (!draft) return;
+      const resume = new URLSearchParams({ movie: movieId, draft: draft.id, returnTo });
+      if (entrySource) resume.set("from", entrySource);
+      track("rating_auth_started");
+      window.location.assign(`/profile/edit?${new URLSearchParams({ mode: "signin", returnTo: `/rate?${resume}` })}`);
       return;
     }
 
     const reviewValidation = validateReviewComment(reviewComment);
-
     if (reviewValidation.error) {
       setReviewCommentError(reviewValidation.error);
-      setSubmitMessage("");
+      setShowReview(true);
       return;
     }
 
-    setReviewCommentError("");
+    saving.current = true;
+    setIsSaving(true);
     setSubmitMessage("");
-
-    getCurrentProfile()
-      .then((profile) => {
-        if (!profile) {
-          setSubmitMessage(
-            "Create or sign in to your PopFile before rating movies."
-          );
-          return Promise.reject(new Error("Missing profile"));
+    setReviewCommentError("");
+    const draft = activeDraft.current;
+    const draftKey = ratingDraftKey(movieId, account.id);
+    const save = async () => {
+      const profile = await getCurrentProfile();
+      if (!profile || profile.user_id !== account.id) {
+        throw new Error("The signed-in account changed. Reopen the rating to continue with the current account.");
+      }
+      if (draft) {
+        let stored: string | null | undefined;
+        try { stored = localStorage.getItem(draftKey); } catch { /* Storage can be disabled. */ }
+        if (stored !== undefined && stored !== JSON.stringify(draft)) {
+          throw new Error("This draft changed in another tab. Refresh to check its latest state.");
         }
-
-        return saveUserMovieRating({
+      }
+      const token = await getSupabaseAccessToken();
+      if (!token) throw new Error("Sign in again to save this rating. Your draft is still here.");
+      const response = await fetch("/api/ratings", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          movieId,
+          expectedUserId: profile.user_id,
           genre: selectedGenre,
-          movie: {
-            genreNames: movieGenreNames ?? [],
-            movieId,
-            movieTitle: movieTitle ?? `Movie ${movieId}`,
-            posterPath: moviePosterPath,
-            releaseDate: movieReleaseDate,
-            runtimeMinutes: movieRuntimeMinutes,
-          },
-          popscore: popScore,
-          questions: currentGenre.questions,
-          ratingSource,
-          ratings,
+          answers: ratings,
+          version: ratingQuestionVersion(selectedGenre),
+          source: ratingSource,
           reviewComment: reviewValidation.reviewComment ?? "",
-        });
-      })
-      .then(async (result) => {
-        if (movieId && genreChoiceOptions.length > 1) {
-          await saveMovieRatingGenreVote(movieId, selectedGenre).catch(
-            () => null
-          );
-        }
-        notifyPopScoreUpdates();
-        void checkAchievementEmails();
-        return removeFromWatchlist(movieId)
-          .catch(() => null)
-          .then(() => result);
-      })
-      .then((result) => {
-        setSubmittedScore(popScore);
-        setSubmittedWatch(result?.watch ?? null);
-        setSubmitMessage("");
-      })
-      .catch((error: Error) => {
-        if (error.message !== "Missing profile") {
-          setSubmittedScore(null);
-          setSubmitMessage(
-            error.message === "Please keep comments clean before submitting."
-              ? error.message
-              : error.message.includes("review_comment")
-                ? "Review comments need the latest database update before submitting."
-              : "Could not submit rating. Please try again."
-          );
-        }
+          timezoneOffset: new Date().getTimezoneOffset(),
+        }),
       });
-  };
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error ?? "Could not save your rating.");
+      }
+      const result: SavedUserMovieRating = await response.json();
+
+      try { localStorage.removeItem(draftKey); } catch { /* The rating already saved. */ }
+      activeDraft.current = null;
+      if (result.watch) window.dispatchEvent(new Event(POPSCORE_WATCHES_UPDATED_EVENT));
+      if (!result.updated) {
+        void getUserRatings(profile.user_id).then(history => {
+          if (history.filter(rating => rating.weights?.length && Object.keys(rating.ratings ?? {}).length).length === 1) {
+            track("rating_first_saved");
+          }
+        }).catch(() => null);
+      }
+      if (genreChoiceOptions.length > 1) {
+        void saveMovieRatingGenreVote(movieId, selectedGenre, profile.user_id).catch(() => null);
+      }
+      notifyPopScoreUpdates();
+      void checkAchievementEmails();
+      const removed = await removeFromWatchlist(movieId, profile.user_id).catch(() => false);
+      setSubmittedScore(result.rating.popscore);
+      setSubmittedWatch(result.watch);
+      setSaveResult(result.updated ? "Rating updated" : "Rating saved");
+      const watchlistMessage = removed ? "It’s now off your Watchlist." : "Could not check or update your Watchlist.";
+      setSubmitMessage(result.watchSaveFailed
+        ? `The rating saved, but the viewing could not be logged. ${watchlistMessage}`
+        : watchlistMessage);
+    };
+    try {
+      if (navigator.locks) await navigator.locks.request(draftKey, save);
+      else await save();
+    } catch (error) {
+      track("rating_save_error");
+      const detail = error instanceof Error ? error.message : "";
+      setSubmitMessage(detail.startsWith("This draft") || detail.startsWith("The signed-in") || detail.startsWith("Sign in again") || detail.startsWith("The rating questions changed") || detail.startsWith("Set up your PopFile")
+        ? detail : "Could not save your rating. Your answers are still here. Please try again.");
+    } finally {
+      saving.current = false;
+      setIsSaving(false);
+    }
+  }
+
+  function showScore() {
+    if (score === null) return;
+    keepDraft(selectedGenre, ratings, true);
+    setPreview(true);
+    track("rating_preview_shown");
+    requestAnimationFrame(() => previewHeading.current?.focus());
+  }
+
+  function editAnswers() {
+    keepDraft(selectedGenre, ratings, false);
+    setPreview(false);
+    setShowReview(false);
+    setSubmitMessage("");
+    requestAnimationFrame(() => answerForm.current?.focus());
+  }
 
   return (
     <main className="min-h-screen bg-background px-5 py-8 text-foreground sm:px-8 sm:py-12">
@@ -367,6 +499,8 @@ export default function RateClient({
           <div className="mb-5 sm:mb-8" />
         )}
 
+        {draftMessage && <p role="status" className="mb-4 text-sm font-bold text-yellow-200">{draftMessage}</p>}
+        <div hidden={preview} ref={answerForm} tabIndex={-1}>
         {genreChoiceOptions.length > 1 ? (
           <p className="mb-2 text-center text-xs font-bold text-slate-300 sm:text-sm">
             Which questions fit this movie best? Your choice helps future raters.
@@ -378,12 +512,13 @@ export default function RateClient({
               type="button"
               key={key}
               onClick={() => {
-                if (!lockGenre || genreChoiceOptions.length > 1) {
-                  setSelectedGenre(key);
-                  setRatings({});
-                  setSubmittedScore(null);
-                }
+                if (key === selectedGenre || (lockGenre && genreChoiceOptions.length <= 1)) return;
+                if (answerCount && !window.confirm("Changing genre will clear your current answers. Change genre?")) return;
+                setSelectedGenre(key);
+                setRatings({});
+                keepDraft(key, {}, false);
               }}
+              disabled={Boolean(movieId && !account)}
               aria-pressed={selectedGenre === key}
               className={`rounded-lg border px-4 py-2 text-sm font-bold transition sm:text-base ${
                 selectedGenre === key
@@ -409,7 +544,7 @@ export default function RateClient({
                 key={question.key}
                 className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 shadow-xl shadow-black/40 sm:p-4"
               >
-                <div className="mb-2 flex items-center gap-2 sm:mb-3">
+                <div className="relative mb-2 flex items-center gap-2 sm:mb-3">
                   <h2 className="text-base font-bold text-white sm:text-xl">
                     {question.name}
                   </h2>
@@ -430,14 +565,20 @@ export default function RateClient({
                     return (
                       <button
                         key={option.value}
+                        type="button"
+                        disabled={Boolean(movieId && !account)}
+                        aria-pressed={isSelected}
+                        aria-label={`${question.name}: ${option.value} ${option.label}`}
                         onClick={() => {
-                          setRatings({
-                            ...ratings,
-                            [question.key]: option.value,
-                          });
-                          setSubmittedScore(null);
+                          const answers = { ...ratings, [question.key]: option.value };
+                          setRatings(answers);
+                          keepDraft(selectedGenre, answers, false);
+                          if (!started.current) {
+                            started.current = true;
+                            track("rating_started");
+                          }
                         }}
-                        className={`flex min-h-20 flex-col items-center rounded-xl border p-1.5 text-center transition sm:min-h-32 sm:p-3 ${
+                        className={`flex min-h-20 min-w-0 flex-col items-center rounded-xl border px-0.5 py-1.5 focus-visible:outline-2 focus-visible:outline-yellow-300 text-center transition sm:min-h-32 sm:p-3 ${
                           isSelected
                             ? "border-yellow-300 bg-yellow-400/15 text-yellow-300 shadow-[0_0_34px_rgba(250,204,21,0.35)]"
                             : "border-white/10 bg-white/5 text-slate-200 hover:border-yellow-400/60 hover:bg-yellow-400/10"
@@ -464,7 +605,7 @@ export default function RateClient({
                         <span className="mt-0.5 block text-base font-black sm:mt-2 sm:text-3xl">
                           {option.value}
                         </span>
-                        <span className="mt-0.5 block text-[9px] font-black leading-tight sm:mt-1.5 sm:text-xs">
+                        <span className="mt-0.5 block text-[9px] font-black leading-tight break-words max-w-full sm:mt-1.5 sm:text-xs">
                           {option.label}
                         </span>
                         <span
@@ -484,9 +625,16 @@ export default function RateClient({
           })}
         </div>
 
-        {allAnswered && (
+        <p role="status" className="mt-4 text-sm text-slate-300">{answerCount} of {currentGenre.questions.length} answered</p>
+        <button type="button" disabled={score === null} onClick={showScore}
+          className="mt-3 min-h-12 w-full rounded-xl bg-yellow-400 px-5 font-black text-black focus-visible:outline-2 focus-visible:outline-yellow-300 disabled:opacity-50 sm:w-auto">
+          See my score
+        </button>
+        </div>
+
+        {preview && score !== null && (
           <div className="mt-6 rounded-3xl border border-yellow-400/40 bg-yellow-400/10 p-4 text-white shadow-xl shadow-yellow-400/20 sm:p-6">
-            <p className="text-base font-bold sm:text-lg">Your PopScore</p>
+            <h2 ref={previewHeading} tabIndex={-1} className="text-base font-bold sm:text-lg">Your PopScore</h2>
             <div className="mt-1 flex items-center gap-3 sm:gap-4">
               <h2 className="shrink-0 text-5xl font-black text-yellow-300 sm:text-6xl">
                 {popScore}%
@@ -507,13 +655,27 @@ export default function RateClient({
               </div>
             </div>
 
-            <div className="mt-4 rounded-2xl border border-white/10 bg-black/40 p-4 text-gray-200">
-              <p className="font-bold text-yellow-300">
-                {popRating.label} = {popRating.description}
-              </p>
-            </div>
-
-            <div className="mt-3 rounded-xl border border-yellow-400/30 bg-black/40 p-3 shadow-inner shadow-yellow-400/10">
+            <dl className="mt-4 space-y-1 text-sm text-slate-200">
+              {currentGenre.questions.map(({ key, name }) => (
+                <div key={key} className="flex flex-wrap justify-between gap-x-3">
+                  <dt>{name}</dt>
+                  <dd>{ratings[key]}/5 · {scoreOptions[ratings[key] - 1].label}</dd>
+                </div>
+              ))}
+            </dl>
+            {!hasSubmittedScore && (
+              <button type="button" disabled={isSaving} onClick={editAnswers}
+                className="mt-2 min-h-11 font-bold text-yellow-300 underline">
+                Edit answers
+              </button>
+            )}
+            {movieId && account?.hasProfile && !hasSubmittedScore && (
+              <button type="button" disabled={isSaving} onClick={() => setShowReview(!showReview)} aria-expanded={showReview}
+                className="ml-4 mt-2 min-h-11 font-bold text-yellow-300 underline">
+                {showReview ? "Hide review" : "Add an optional review"}
+              </button>
+            )}
+            {showReview && !hasSubmittedScore && <div className="mt-3 rounded-xl border border-yellow-400/30 bg-black/40 p-3 shadow-inner shadow-yellow-400/10">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm font-bold text-gray-300">
                   What stood out about this movie? (Optional)
@@ -523,6 +685,8 @@ export default function RateClient({
                 </span>
               </div>
               <textarea
+                aria-label="Optional review"
+                disabled={isSaving}
                 value={reviewComment}
                 maxLength={REVIEW_COMMENT_MAX_LENGTH}
                 onChange={(event) => {
@@ -541,16 +705,21 @@ export default function RateClient({
                   {reviewCommentError}
                 </p>
               ) : null}
-            </div>
+            </div>}
 
             {movieId && !hasSubmittedScore ? (
+              <>
+              {!account?.hasProfile && <p className="mt-3 text-sm text-slate-300">Sign in or join to save. You’ll return here to confirm.</p>}
+              <p className="mt-3 text-sm text-slate-300">Saving adds your rating to your PopFile and the Community PopScore. If the movie is on your Watchlist, saving removes it.</p>
               <button
                 type="button"
+                disabled={isSaving || !account}
                 onClick={handleSubmit}
                 className="mt-5 min-h-14 w-full rounded-2xl bg-yellow-400 px-6 text-lg font-black text-black shadow-[0_0_28px_rgba(250,204,21,0.42)] hover:bg-yellow-300 sm:w-auto"
               >
-                Submit Rating ★
+                {isSaving ? "Saving…" : "Save my score"}
               </button>
+              </>
             ) : (
               !hasSubmittedScore ? (
                 <p className="mt-6 font-bold">
@@ -560,19 +729,19 @@ export default function RateClient({
             )}
 
             {submitMessage ? (
-              <p className="mt-4 font-bold text-yellow-200">{submitMessage}</p>
+              <p role="status" className="mt-4 font-bold text-yellow-200">{submitMessage}</p>
             ) : null}
 
             {movieId && hasSubmittedScore ? (
               <div className="mt-5 rounded-2xl border border-yellow-400/30 bg-black/45 p-4">
-                <p className="font-black text-yellow-200">
-                  Rating saved
+                <p role="status" className="font-black text-yellow-200">
+                  {saveResult}
                 </p>
                 {submittedWatch ? (
                   <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-slate-300">
                     <span>
                       {submittedWatch.watchedDate
-                        ? `Added to your ${submittedWatch.watchedDate.slice(0, 4)} movies · ${watchedDateLabel(submittedWatch.watchedDate)}`
+                        ? `In your ${submittedWatch.watchedDate.slice(0, 4)} journal · ${watchedDateLabel(submittedWatch.watchedDate)}`
                         : "Saved as previously watched · Not counted in yearly totals"}
                     </span>
                     <WatchDateEditor

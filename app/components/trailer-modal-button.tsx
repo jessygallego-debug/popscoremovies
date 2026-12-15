@@ -1,5 +1,6 @@
 "use client";
 
+import ModalSurface from "@/app/components/modal-surface";
 import { useEffect, useMemo, useState } from "react";
 
 type TrailerModalButtonProps = {
@@ -107,7 +108,7 @@ export default function TrailerModalButton({
       </button>
 
       {isOpen ? (
-        <div
+        <ModalSurface onDismiss={() => setIsOpen(false)}
           role="dialog"
           aria-modal="true"
           aria-label={`${movieTitle} trailer`}
@@ -173,7 +174,7 @@ export default function TrailerModalButton({
               />
             </div>
           </div>
-        </div>
+        </ModalSurface>
       ) : null}
     </>
   );

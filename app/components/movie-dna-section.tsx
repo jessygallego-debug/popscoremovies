@@ -1,5 +1,6 @@
 "use client";
 
+import ModalSurface from "@/app/components/modal-surface";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -9,12 +10,15 @@ import ShareMovieDnaButton from "@/app/components/share-movie-dna-button";
 import {
   calculateMovieDna,
   getMovieDnaGenreFilters,
+  getFullMovieDnaRatings,
+  getMovieDnaSpotlight,
   getMovieDnaGenreQuestionAverages,
   getMovieDnaRatingsForGenre,
   type MovieDnaGenreStat,
   type MovieDnaRating,
   type MovieDnaResult,
 } from "@/lib/movie-dna";
+import { MOVIE_DNA_UNLOCK_COUNT } from "@/lib/movie-dna-insights";
 import type { GenreKey } from "@/lib/genre-rating-config";
 import { ratingToPercent } from "@/lib/popscore-store";
 import { saveMovieDnaSnapshot, type ProfileTopMovie, type UserMovieRating } from "@/lib/profile-store";
@@ -47,7 +51,7 @@ function UnlockCard({ count }: { count: number }) {
   return <div className={panelClass("p-5 text-center sm:p-7")}>
     <h3 className="text-xl font-black text-white">Your Movie DNA is still forming.</h3>
     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-400">Keep rating movies and PopScore will learn what separates the movies you like from the movies you love.</p>
-    <p className="mt-3 text-sm font-bold text-yellow-200">{count} movies fully rated</p>
+    <p className="mt-3 text-sm font-bold text-yellow-200">{count} {count === 1 ? "movie" : "movies"} fully rated · {MOVIE_DNA_UNLOCK_COUNT} to unlock</p>
     <Link href="/rate" className="mt-5 inline-flex min-h-11 items-center justify-center rounded-2xl bg-yellow-400 px-5 text-sm font-black text-black">Rate a Movie</Link>
   </div>;
 }
@@ -207,7 +211,7 @@ function GenreMoviesDialog({
   }, [onClose]);
 
   return createPortal(
-    <div
+    <ModalSurface onDismiss={onClose}
       aria-labelledby="genre-movies-dialog-title"
       aria-modal="true"
       className="fixed inset-0 z-[10000] flex items-start justify-center overflow-y-auto bg-black/80 px-3 py-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:px-4 sm:py-8"
@@ -272,7 +276,7 @@ function GenreMoviesDialog({
           ))}
         </ol>
       </section>
-    </div>,
+    </ModalSurface>,
     document.body
   );
 }
@@ -353,9 +357,10 @@ export default function MovieDnaSection({
   username,
 }: MovieDnaSectionProps) {
   const dna = useMemo(() => calculateMovieDna(ratings), [ratings]);
-  const count = dna.eligibleRatings.length;
+  const count = getFullMovieDnaRatings(dna).length;
+  const spotlight = getMovieDnaSpotlight(dna);
   useEffect(() => {
-    if (!isOwnProfile || count < 5) return;
+    if (!isOwnProfile || count < MOVIE_DNA_UNLOCK_COUNT) return;
     let cancelled = false;
     const input = JSON.stringify({ version: dna.algorithmVersion, year: new Date().getUTCFullYear(),
       ratings: [...dna.eligibleRatings].sort((a, b) => a.movieId.localeCompare(b.movieId)).map(r =>
@@ -383,16 +388,19 @@ export default function MovieDnaSection({
           <span aria-hidden="true" className="text-2xl text-purple-400 sm:text-3xl">🧬</span>
           <h2 id="movie-dna-heading" className="min-w-0 text-lg font-black text-white sm:text-2xl">Your Movie DNA</h2>
         </div>
-        {isOwnProfile && count >= 5 ? (
+        {isOwnProfile && count >= MOVIE_DNA_UNLOCK_COUNT ? (
           <ShareMovieDnaButton
             dna={dna}
+            spotlight={spotlight}
             percentile={percentile}
             topMovies={topMovies}
             totalMoviesRated={totalMoviesRated}
             username={username}
           />
+        ) : !isOwnProfile ? (
+          <Link href="/#rate-movie-search" className="inline-flex min-h-10 items-center text-sm font-bold text-yellow-300 hover:underline">Rate a movie</Link>
         ) : null}
-        <p className="col-span-2 ml-9 text-sm font-medium text-slate-400 sm:ml-12">A look at what makes you, you.</p>
+        <p className="col-span-2 ml-9 text-sm font-medium text-slate-400 sm:ml-12">Built from the genre questions you answer when you rate.</p>
       </div>
 
       <div className="mt-2.5 sm:mt-4">
@@ -400,6 +408,14 @@ export default function MovieDnaSection({
           <UnlockCard count={count} />
         ) : (
           <div className="space-y-4 sm:space-y-5">
+            {isOwnProfile && spotlight && <div className={panelClass("border-purple-400/35 p-4 sm:p-5")}>
+              <p className="text-xs font-bold text-purple-200">Movie DNA spotlight</p>
+              <h3 className="mt-1 text-xl font-black text-white">{spotlight.label}</h3>
+              <p className="mt-1 text-sm text-slate-200">You scored this question {spotlight.lift} points higher in your favorites than across your full ratings in this genre.</p>
+              <p className="mt-2 text-xs text-slate-400">{spotlight.favoriteCount} favorites across {spotlight.count} fully rated movies in this genre</p>
+              <Link className="mt-2 inline-flex min-h-10 items-center text-sm font-bold text-yellow-300 hover:underline" href={movieHref(spotlight.film)}>{spotlight.film.title}</Link>
+            </div>}
+            {isOwnProfile && <Link href="/rate" className="inline-flex min-h-10 items-center text-sm font-bold text-yellow-300 hover:underline">Rate a movie</Link>}
             <SummaryCard dna={dna} />
             <details className="group rounded-2xl border border-slate-700/60 bg-[#081020]/65">
               <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-sm font-black text-slate-200 transition duration-200 hover:text-yellow-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300">

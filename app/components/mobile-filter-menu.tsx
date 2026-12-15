@@ -45,8 +45,11 @@ export default function MobileFilterMenu({
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        menuRef.current?.removeAttribute("open");
+      const menu = menuRef.current;
+      if (event.key === "Escape" && menu?.open && menu.contains(document.activeElement)) {
+        event.preventDefault();
+        menu.open = false;
+        menu.querySelector("summary")?.focus();
         setIsOpen(false);
       }
     };
@@ -105,9 +108,11 @@ export default function MobileFilterMenu({
                 type="button"
                 onClick={(event) => {
                   onSelect(option.value);
-                  event.currentTarget
-                    .closest("details")
-                    ?.removeAttribute("open");
+                  const menu = event.currentTarget.closest("details");
+                  if (menu) {
+                    menu.open = false;
+                    menu.querySelector("summary")?.focus();
+                  }
                   setIsOpen(false);
                 }}
                 className={`rounded-full border px-3 py-1.5 text-left text-sm font-black transition ${

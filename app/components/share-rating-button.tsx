@@ -1,5 +1,6 @@
 "use client";
 
+import ModalSurface from "@/app/components/modal-surface";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -84,8 +85,8 @@ export function MovieRatingSharePanel({
           ratings.find(
             (item) =>
               item.movieId === movieId &&
-              item.weights.length > 0 &&
-              Object.keys(item.ratings).length > 0
+              ((item.ratingSource === "letterboxd_import" && item.popscore === 100) ||
+              (item.weights.length > 0 && Object.keys(item.ratings).length > 0))
           ) ?? null;
 
         setRating(movieRating);
@@ -307,7 +308,7 @@ export default function ShareRatingButton({
   const shareDialog =
     isOpen && typeof document !== "undefined"
       ? createPortal(
-          <div
+          <ModalSurface onDismiss={() => setIsOpen(false)}
             className="fixed inset-x-0 top-0 z-[10000] flex h-[100dvh] items-start justify-center overflow-y-auto bg-black/80 px-3 py-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:px-4 sm:py-8"
             role="dialog"
             aria-modal="true"
@@ -359,7 +360,7 @@ export default function ShareRatingButton({
               </div>
 
               {statusMessage ? (
-                <p className="mt-3 text-center text-sm font-black text-yellow-200">
+                <p role="status" className="mt-3 text-center text-sm font-black text-yellow-200">
                   {statusMessage}
                 </p>
               ) : null}
@@ -368,7 +369,7 @@ export default function ShareRatingButton({
                 {shareText}
               </p>
             </div>
-          </div>,
+          </ModalSurface>,
           document.body
         )
       : null;

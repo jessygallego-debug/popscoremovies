@@ -4,7 +4,7 @@ import Image from "next/image";
 import { getPopScoreTitle } from "@/lib/popscore-presentation";
 import { useEffect, useState } from "react";
 import EmojiIcon from "@/app/components/emoji-icon";
-import { getPopScore, subscribeToPopScoreUpdates } from "@/lib/popscore-store";
+import { getCommunityPopScore, getPopScore, subscribeToPopScoreUpdates } from "@/lib/popscore-store";
 
 type PopScoreDisplayProps = {
   movieId: string;
@@ -28,19 +28,24 @@ export default function PopScoreDisplay({
     initialScore
   );
 
+  const [communityStatus, setCommunityStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+
   useEffect(() => {
     let isCurrent = true;
 
     const updateScore = () => {
-      getPopScore(movieId)
+      const load = variant === "detail" ? getCommunityPopScore : getPopScore;
+      load(movieId)
         .then((nextScore) => {
           if (isCurrent) {
             setScore(nextScore);
+            setCommunityStatus("ready");
           }
         })
         .catch(() => {
           if (isCurrent) {
-            setScore(null);
+            setCommunityStatus("unavailable");
+            if (variant !== "detail") setScore(null);
           }
         });
     };
@@ -53,7 +58,7 @@ export default function PopScoreDisplay({
       isCurrent = false;
       unsubscribe();
     };
-  }, [movieId]);
+  }, [movieId, variant]);
 
   if (variant === "detail") {
     const rating = score?.count ? score : null;
@@ -67,12 +72,12 @@ export default function PopScoreDisplay({
         )}
         <div className="min-w-0 leading-tight">
           <p className="text-sm font-black text-yellow-300">
-            {rating ? `PopScore ${rating.score}%` : "Not rated yet"}
+            {rating ? `Community PopScore ${rating.score}%` : communityStatus === "ready" ? "No community ratings yet" : "Community PopScore"}
           </p>
           <p className="text-xs font-semibold text-gray-200">
             {rating && title
-              ? `${title.label} · ${rating.count} ${rating.count === 1 ? "rating" : "ratings"}`
-              : "Be the first to rate"}
+              ? (rating.count === 1 ? "Early score · 1 rating" : `${title.label} · ${rating.count} ratings`)
+              : communityStatus === "ready" ? "Be the first to rate" : communityStatus === "loading" ? "Loading ratings…" : "Rating count unavailable"}
           </p>
         </div>
       </div>

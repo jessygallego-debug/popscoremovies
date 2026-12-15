@@ -95,6 +95,7 @@ export default function YearlyMovieActivity({
     : activity.monthlyCounts;
   const averageMonthlyWatches = averageMonths.reduce((total, count) => total + count, 0) / averageMonths.length;
   const maxMonthlyCount = Math.max(1, ...activity.monthlyCounts);
+  const knownRuntimes = activity.watches.filter(watch => Boolean(watch.runtimeMinutes)).length;
   const visibleWatches = showAll ? activity.watches : activity.watches.slice(0, 6);
 
   return (
@@ -151,6 +152,7 @@ export default function YearlyMovieActivity({
               <ActivityMetric label="Average PopScore" value={activity.averagePopScore === null ? "—" : `${activity.averagePopScore}%`} />
               <ActivityMetric label="Watches / Month" value={averageMonthlyWatches.toFixed(1)} />
             </dl>
+            {knownRuntimes < activity.totalWatches && <p className="mt-2 text-xs text-slate-400">Screen time uses runtimes for {knownRuntimes} of {activity.totalWatches} viewings.</p>}
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
               <ActivityMetric label="Top Genre" value={activity.topGenre ? genreLabelForKey(activity.topGenre) : "—"} />
               <ActivityMetric label="Highest Rated Movie" value={activity.highestRatedMovie?.movieTitle ?? "—"} />
@@ -191,7 +193,7 @@ export default function YearlyMovieActivity({
 
       <section aria-labelledby="recent-watches-heading" className={styles.watches}>
         <div className="flex items-center justify-between gap-3">
-          <h2 id="recent-watches-heading" className="text-xl font-black text-white">Recent Watches</h2>
+          <h2 id="recent-watches-heading" className="text-xl font-black text-white">Watch Journal</h2>
           {activity.watches.length > 6 ? (
             <button
               type="button"
@@ -202,12 +204,14 @@ export default function YearlyMovieActivity({
             </button>
           ) : null}
         </div>
-        <div className="mt-2 divide-y divide-white/10">
-          {visibleWatches.map((watch) => {
+        <div className="mt-2">
+          {visibleWatches.map((watch, index) => {
             const rating = ratingsByMovie.get(watch.movieId);
-            const movieTitle = rating?.movieTitle ?? `Movie ${watch.movieId}`;
+            const movieTitle = rating?.movieTitle ?? watch.movieMetadata?.title ?? `Movie ${watch.movieId}`;
             return (
-              <article key={watch.id} className="grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 py-2">
+              <div key={watch.id}>
+              {visibleWatches[index - 1]?.watchedDate !== watch.watchedDate && <h3 className="mt-3 border-b border-white/10 pb-1 text-xs font-bold text-slate-300">{formatWatchDate(watch.watchedDate)}</h3>}
+              <article className="grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 py-2">
                 <Link
                   href={movieHref({ id: watch.movieId, title: movieTitle })}
                   aria-label={movieTitle}
@@ -219,7 +223,7 @@ export default function YearlyMovieActivity({
                     fallbackMovieId={watch.movieId}
                     fallbackLabel={movieTitle.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase()}
                     sizes="36px"
-                    src={posterUrl(rating?.posterPath ?? null, "w342")}
+                    src={posterUrl(rating?.posterPath ?? watch.movieMetadata?.posterPath ?? null, "w342")}
                   />
                 </Link>
                 <div className="min-w-0 self-center">
@@ -227,12 +231,12 @@ export default function YearlyMovieActivity({
                     {movieTitle}
                   </Link>
                   <p className="mt-1 text-xs font-bold text-slate-400">
-                    {rating?.releaseDate ? `${rating.releaseDate.slice(0, 4)} · ` : ""}{formatWatchDate(watch.watchedDate)}
+                    {[rating?.releaseDate?.slice(0, 4), watch.runtimeMinutes ? `${watch.runtimeMinutes} min` : null].filter(Boolean).join(" · ")}
                   </p>
                   <p className="mt-1 text-[10px] font-black uppercase tracking-[0.1em] text-yellow-300">
                     {watch.watchType === "rewatch"
                       ? "Rewatch"
-                      : rating?.popscore
+                      : watch.ratingId && rating?.popscore !== undefined
                         ? `Rated ${rating.popscore}%`
                         : "Watched"}
                   </p>
@@ -246,12 +250,13 @@ export default function YearlyMovieActivity({
                   />
                 ) : null}
               </article>
+              </div>
             );
           })}
         </div>
         {!visibleWatches.length ? (
           <p className="mt-2 text-sm text-slate-400">
-            {watchesUnavailable ? "Watch history is temporarily unavailable." : `No watches logged for ${visibleYear}.`} {!watchesUnavailable && isOwnProfile ? <Link href="/rate" className="font-bold text-yellow-300 hover:underline">Log a movie</Link> : null}
+            {watchesUnavailable ? "Watch history is temporarily unavailable." : `No watches logged for ${visibleYear}.`} {!watchesUnavailable && isOwnProfile ? <Link href="/#rate-movie-search" className="font-bold text-yellow-300 hover:underline">Find a movie to log</Link> : null}
           </p>
         ) : null}
       </section>

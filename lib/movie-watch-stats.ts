@@ -71,7 +71,7 @@ export function getYearlyMovieActivity({
       scoredWatches += 1;
     }
 
-    ratingGenres(rating).forEach((genre) => {
+    (rating ? ratingGenres(rating) : watch.movieMetadata?.genreNames ?? []).forEach((genre) => {
       genreCounts.set(genre, (genreCounts.get(genre) ?? 0) + 1);
     });
   });
@@ -113,6 +113,7 @@ export function getYearlyMovieActivity({
           movieId: mostRewatchedEntry[0],
           title:
             ratingsByMovie.get(mostRewatchedEntry[0])?.movieTitle ??
+            yearWatches.find(watch => watch.movieId === mostRewatchedEntry[0])?.movieMetadata?.title ??
             `Movie ${mostRewatchedEntry[0]}`,
         }
       : null,

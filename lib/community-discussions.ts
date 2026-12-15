@@ -115,3 +115,19 @@ export function communityDiscussionHref(discussionId: string, title?: string) {
     ? discussionHref(discussion)
     : `/community/discussions/${discussionId}`;
 }
+
+
+export function selectFeaturedFilmDiscussion(discussions: readonly CommunityDiscussion[], now = new Date()) {
+  const monday = new Date(now);
+  monday.setUTCHours(0, 0, 0, 0);
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+
+  const eligible = discussions.filter(discussion => {
+    const time = Date.parse(discussion.createdAt);
+    return /^[1-9]\d*$/.test(discussion.movieId) && discussion.movieTitle.trim() &&
+      Number.isFinite(time) && time <= now.getTime();
+  }).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id));
+  const current = eligible.find(discussion => Date.parse(discussion.createdAt) >= monday.getTime());
+  const discussion = current ?? eligible.at(-1);
+  return discussion ? { discussion, currentWeek: Boolean(current) } : null;
+}

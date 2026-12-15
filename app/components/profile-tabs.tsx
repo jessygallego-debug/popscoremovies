@@ -1,5 +1,6 @@
 "use client";
 
+import ModalSurface from "@/app/components/modal-surface";
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
@@ -264,7 +265,7 @@ function formatDate(date: string) {
 }
 
 function hasPopScoreRating(rating: UserMovieRating) {
-  return rating.weights.length > 0 && Object.keys(rating.ratings).length > 0;
+  return (rating.ratingSource === "letterboxd_import" && rating.popscore === 100) || (rating.weights.length > 0 && Object.keys(rating.ratings).length > 0);
 }
 
 function localDateKey(date: string) {
@@ -1052,6 +1053,7 @@ function RatingsHistory({ ratings, isOwnProfile }: { ratings: UserMovieRating[];
                   <p className="text-xs font-bold text-slate-500">
                     Rated {formatDate(rating.created_at)}
                   </p>
+                  {isOwnProfile && rating.ratingSource === "letterboxd_import" ? <Link className="text-xs font-bold text-yellow-300" href={`/rate?movie=${rating.movieId}`}><span className="block text-slate-400">Imported from Letterboxd</span>Rate with PopScore →</Link> : null}
                 </div>
               </div>
             </article>
@@ -1309,7 +1311,7 @@ function FollowListDialog({
       : "This user is not following anyone yet.";
 
   return (
-    <div
+    <ModalSurface onDismiss={onClose}
       aria-modal="true"
       className="fixed inset-0 z-[150] flex items-start justify-center bg-black/75 px-4 py-16 backdrop-blur-sm sm:py-24"
       role="dialog"
@@ -1380,7 +1382,7 @@ function FollowListDialog({
           ) : null}
         </div>
       </section>
-    </div>
+    </ModalSurface>
   );
 }
 
