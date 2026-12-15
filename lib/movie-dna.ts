@@ -7,7 +7,7 @@ import {
   type GenreKey,
 } from "@/lib/genre-rating-config";
 import { isDocumentaryQuestionnaire, ratingToPercent } from "./rating-score";
-import { inferMovieDna, type MovieDnaInsights } from "./movie-dna-insights";
+import { inferMovieDna, MOVIE_DNA_PERSONALITY_MIN_COUNT, type MovieDnaInsights } from "./movie-dna-insights";
 
 export type MovieDnaRating = {
   created_at: string;
@@ -110,6 +110,7 @@ function coreScore(
 function isEligibleRating(rating: MovieDnaRating) {
   if (rating.deleted_at || rating.is_deleted) return false;
   if (!Number.isFinite(rating.popscore) || rating.popscore < 0 || rating.popscore > 100) return false;
+  if (rating.ratingSource === "letterboxd_import" && rating.popscore === 100) return true;
   if (rating.ratingSource?.toLowerCase().includes("letterboxd")) return false;
 
   const questionKeys = Array.from(
@@ -290,3 +291,36 @@ export function calculateMovieDna(ratings: MovieDnaRating[]): MovieDnaResult {
       .slice(0, 3),
   };
 }
+
+
+export function getFullMovieDnaRatings(dna: MovieDnaResult) {
+  return dna.eligibleRatings.filter(rating => !rating.ratingSource?.toLowerCase().includes("letterboxd"));
+}
+
+export function getMovieDnaSpotlight(dna: MovieDnaResult) {
+  const fullRatings = getFullMovieDnaRatings(dna);
+  if (fullRatings.length < MOVIE_DNA_PERSONALITY_MIN_COUNT) return null;
+
+  const signal = dna.dimensionSignals
+    .filter(entry => entry.key.includes(":") && entry.confidence >= 0.35 && Math.round(entry.lift) >= 5)
+    .sort((a, b) => b.confidence - a.confidence || b.lift - a.lift || a.key.localeCompare(b.key))[0];
+  if (!signal) return null;
+
+  const [genre, question] = signal.key.split(":");
+  const favorites = new Set(dna.favoriteMovieIds);
+  const representative = fullRatings
+    .filter(rating => favorites.has(rating.movieId) && normalizeProfileGenreKey(rating.genre) === genre &&
+      /^[1-9]\d*$/.test(rating.movieId) && rating.movieTitle.trim() && Number.isFinite(rating.ratings[question]))
+    .sort((a, b) => b.ratings[question] - a.ratings[question] || b.popscore - a.popscore || a.movieId.localeCompare(b.movieId))[0];
+  if (!representative) return null;
+
+  return {
+    label: signal.label,
+    lift: Math.round(signal.lift),
+    favoriteCount: signal.favoriteCount,
+    count: signal.count,
+    film: { id: representative.movieId, title: representative.movieTitle },
+  };
+}
+
+export type MovieDnaSpotlight = NonNullable<ReturnType<typeof getMovieDnaSpotlight>>;

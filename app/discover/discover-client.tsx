@@ -257,7 +257,13 @@ export default function DiscoverClient({ hasRequestedGenre, initialGenre, recent
             Filters <span aria-hidden="true" className={`motion-safe:transition-transform ${draft ? "rotate-180" : ""}`}>⌄</span>
           </button>
         </div>
-        <div id="movie-match-filters" hidden={!draft}>
+        <div id="movie-match-filters" hidden={!draft} onKeyDown={event => {
+          if (event.key === "Escape" && !(event.target as HTMLElement).closest("details[open]")) {
+            event.preventDefault();
+            setDraft(undefined);
+            filtersButton.current?.focus();
+          }
+        }}>
           {draft && <div className="mt-4 grid gap-3 motion-safe:animate-[ratingInfoIn_160ms_ease-out] sm:grid-cols-2 lg:grid-cols-4">
             <MobileFilterMenu {...filterMenu} ariaLabel="Release Era" label="Release Era" options={eraOptions} selectedValue={draft.era} onSelect={era => setDraft({ ...draft, era })} />
             <MobileFilterMenu {...filterMenu} ariaLabel="Language" label="Language" options={movieLanguageOptionsWithSelection(draft.language).map(option => ({ ...option }))} selectedValue={draft.language} onSelect={language => setDraft({ ...draft, language })} />

@@ -5,6 +5,7 @@ import { MOVIE_REGION_COOKIE, resolveMovieRegion } from "@/lib/movie-region";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import MoviePosterImage from "@/app/components/movie-poster-image";
+import ScrollMemory from "@/app/components/scroll-memory";
 import PopScoreDisplay from "@/app/components/popscore-display";
 import SiteHeader from "@/app/components/site-header";
 import {
@@ -106,6 +107,7 @@ export default async function GenrePage({
 
   return (
     <main className="min-h-screen bg-background text-foreground">
+      <ScrollMemory />
       <section className="mx-auto max-w-[1500px] px-5 py-6 sm:px-8">
         <SiteHeader />
 
@@ -159,13 +161,17 @@ export default async function GenrePage({
               ? formatReleaseMonthYear(movie.release_date)
               : "TBA";
 
+            const returnTo = genreHref(genre.name);
+            const detailsHref = `${movieHref(movie)}?returnTo=${encodeURIComponent(returnTo)}`;
+            const rateHref = `/rate?${new URLSearchParams({ movie: String(movie.id), from: "genre", returnTo })}`;
+
             return (
               <article
                 key={movie.id}
                 className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950/85 shadow-xl shadow-black/30 transition hover:-translate-y-1 hover:border-yellow-400/50"
               >
                 <div className="relative">
-                  <Link href={movieHref(movie)} className="block">
+                  <Link href={detailsHref} className="block">
                     <div className="relative aspect-[2/3] bg-slate-900">
                       <MoviePosterImage
                         src={posterUrl(movie.poster_path)}
@@ -189,6 +195,9 @@ export default async function GenrePage({
                   <p className="text-sm font-bold text-slate-400">
                     {releaseDate}
                   </p>
+                  {movie.release_date && movie.release_date <= new Date().toISOString().slice(0, 10) && (
+                    <Link href={rateHref} data-remember-scroll aria-label={`Rate Movie: ${movie.title}`} className="inline-flex min-h-11 items-center text-sm font-bold text-yellow-300 hover:underline">Rate Movie</Link>
+                  )}
                   {movie.overview ? (
                     <p className="mt-3 line-clamp-3 text-sm font-semibold leading-6 text-slate-300">
                       {movie.overview}

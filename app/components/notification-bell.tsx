@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 import NotificationDropdown from "@/app/components/notification-dropdown";
 import { usePopFile } from "@/app/components/popfile-provider";
 import {
-  getCurrentNotificationUserId,
   getNotificationHref,
   getNotificationsForUser,
   markAllNotificationsAsRead,
@@ -52,7 +51,6 @@ export default function NotificationBell({
   const router = useRouter();
   const {
     isLoading: isProfileLoading,
-    profile,
     user,
   } = usePopFile();
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -63,21 +61,23 @@ export default function NotificationBell({
   const [notifications, setNotifications] = useState<PopScoreNotification[]>(
     []
   );
-  const unreadCount = notifications.filter(
+  const visibleNotifications = userId === user?.id ? notifications : [];
+  const unreadCount = visibleNotifications.filter(
     (notification) => !notification.isRead
   ).length;
   const hasUnread = unreadCount > 0;
 
   useEffect(() => {
+    if (isProfileLoading || !user?.id) return;
     let isCurrent = true;
 
     const loadNotifications = async () => {
-      if (isProfileLoading) {
+      if (isProfileLoading || !user?.id) {
         return;
       }
 
       const nextUserId =
-        profile?.user_id ?? user?.id ?? (await getCurrentNotificationUserId());
+        user.id;
       const nextNotifications = await getNotificationsForUser(nextUserId, 8);
 
       if (isCurrent) {
@@ -125,16 +125,15 @@ export default function NotificationBell({
       document.removeEventListener("pointerdown", closeOnOutsideClick);
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [isProfileLoading, profile?.user_id, user?.id]);
+  }, [isProfileLoading, user?.id]);
 
   const refreshNotifications = async () => {
-    if (isProfileLoading) {
+    if (isProfileLoading || !user?.id) {
       return;
     }
 
     setIsLoading(true);
-    const nextUserId =
-      profile?.user_id ?? user?.id ?? (await getCurrentNotificationUserId());
+    const nextUserId = user.id;
     const nextNotifications = await getNotificationsForUser(nextUserId, 8);
 
     setUserId(nextUserId);
@@ -179,6 +178,8 @@ export default function NotificationBell({
       .finally(() => setIsClearingNotifications(false));
   };
 
+  if (!user?.id) return null;
+
   return (
     <div ref={wrapperRef} className={`relative z-[1200] ${className}`}>
       <button
@@ -212,7 +213,7 @@ export default function NotificationBell({
           canClearNotifications={hasUnread}
           isLoading={isLoading || !userId}
           isClearingNotifications={isClearingNotifications}
-          notifications={notifications}
+          notifications={visibleNotifications}
           onClearNotifications={clearNotifications}
           onSelect={selectNotification}
         />

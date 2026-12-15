@@ -1,5 +1,6 @@
 "use client";
 
+import ModalSurface from "@/app/components/modal-surface";
 import Image from "next/image";
 import EmojiIcon from "@/app/components/emoji-icon";
 import Link from "next/link";
@@ -63,6 +64,7 @@ import {
   type MentionableUser,
 } from "@/lib/mentions";
 import { posterUrl } from "@/lib/tmdb";
+import { selectFeaturedFilmDiscussion } from "@/lib/community-discussions";
 import { movieHref } from "@/lib/urls";
 import type { CommunityOverview } from "@/lib/community-overview";
 
@@ -1095,7 +1097,7 @@ function StartDiscussionModal({
   };
 
   return (
-    <div
+    <ModalSurface onDismiss={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Start a Movie Discussion"
@@ -1207,7 +1209,7 @@ function StartDiscussionModal({
 
         <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           {authorMessage ? (
-            <p className="self-center text-sm font-bold text-yellow-200 sm:mr-auto">
+            <p role="status" className="self-center text-sm font-bold text-yellow-200 sm:mr-auto">
               {authorMessage}
             </p>
           ) : null}
@@ -1228,7 +1230,7 @@ function StartDiscussionModal({
           </button>
         </div>
       </div>
-    </div>
+    </ModalSurface>
   );
 }
 
@@ -2115,7 +2117,7 @@ function TopReviewersCard({
       )}
 
       {isLeaderboardOpen ? (
-        <div
+        <ModalSurface onDismiss={() => setIsLeaderboardOpen(false)}
           role="dialog"
           aria-modal="true"
           aria-label="Top 150 raters"
@@ -2149,7 +2151,7 @@ function TopReviewersCard({
               <TopReviewersList reviewers={leaderboardReviewers} />
             </div>
           </div>
-        </div>
+        </ModalSurface>
       ) : null}
     </SidebarCard>
   );
@@ -2587,6 +2589,9 @@ export default function CommunityClient({
   const [createdDiscussions, setCreatedDiscussions] = useState<
     CommunityDiscussion[]
   >([]);
+  const [discussionLoad, setDiscussionLoad] = useState<"loading" | "ready" | "error">("loading");
+  const [publishedDiscussions, setPublishedDiscussions] = useState<CommunityDiscussion[]>([]);
+  const [discussionPostNotice, setDiscussionPostNotice] = useState("");
   const [communityData, setCommunityData] = useState(initialCommunityData);
   const communityRatings = communityData.ratings;
   const discoverableUsers = communityData.users;
@@ -2601,6 +2606,7 @@ export default function CommunityClient({
     () => mergeCommunityDiscussions(createdDiscussions),
     [createdDiscussions]
   );
+  const featured = selectFeaturedFilmDiscussion(publishedDiscussions);
   const realFeedPosts = useMemo(
     () => communityRatings.map(mapCommunityRatingToPost),
     [communityRatings]
@@ -2781,6 +2787,7 @@ export default function CommunityClient({
   };
 
   const loadCreatedDiscussions = useCallback(() => {
+    setDiscussionLoad("loading");
     const localDiscussions = parseStoredCommunityDiscussions(
       window.localStorage.getItem(communityDiscussionsStorageKey)
     );
@@ -2789,16 +2796,20 @@ export default function CommunityClient({
 
     void getCommunityDiscussions()
       .then((sharedDiscussions) => {
+        setPublishedDiscussions(sharedDiscussions);
+        setDiscussionLoad("ready");
         setCreatedDiscussions(
           mergeCommunityDiscussions(sharedDiscussions, localDiscussions)
         );
       })
       .catch(() => {
+        setDiscussionLoad("error");
         setCreatedDiscussions(localDiscussions);
       });
   }, []);
 
   const postDiscussion = (discussion: CommunityDiscussion) => {
+    setDiscussionPostNotice("");
     setCreatedDiscussions((currentDiscussions) => {
       const nextDiscussions = [
         discussion,
@@ -2813,6 +2824,7 @@ export default function CommunityClient({
     });
     void createCommunityDiscussion(discussion)
       .then((savedDiscussion) => {
+        setPublishedDiscussions((current) => mergeCommunityDiscussions([savedDiscussion], current));
         setCreatedDiscussions((currentDiscussions) => {
           const nextDiscussions = mergeCommunityDiscussions(
             [savedDiscussion],
@@ -2825,7 +2837,7 @@ export default function CommunityClient({
         });
         void checkAchievementEmails();
       })
-      .catch(() => undefined);
+      .catch(() => setDiscussionPostNotice("Could not publish. Your discussion is still saved on this device."));
     setIsDiscussionDialogOpen(false);
     setSelectedTab("Discussions");
 
@@ -2931,6 +2943,19 @@ export default function CommunityClient({
               </p>
             </div>
           </div>
+          <section aria-labelledby="featured-film" className="mt-5 rounded-2xl border border-yellow-400/30 bg-slate-950/70 p-4 sm:p-5">
+            <h2 id="featured-film" className="text-sm font-bold text-yellow-300">{featured?.currentWeek === false ? "Recent featured-film discussion" : "Weekly featured-film discussion"}</h2>
+            {featured ? (
+              <>
+                <p className="mt-2 text-2xl font-black text-white">{featured.discussion.movieTitle}</p>
+                <Link className="mt-2 inline-flex min-h-10 items-center font-bold text-yellow-300 hover:underline"
+                  href={communityDiscussionHref(featured.discussion.id, featured.discussion.title)}>Join the discussion</Link>
+              </>
+            ) : discussionLoad === "loading" ? <p role="status" className="mt-2 text-sm text-slate-300">Loading film discussions…</p>
+              : discussionLoad === "error" ? <p role="alert" className="mt-2 text-sm text-slate-300">
+                Film discussions could not be loaded. <button type="button" onClick={loadCreatedDiscussions} className="font-bold text-yellow-300 underline">Try again</button>
+              </p> : <p className="mt-2 text-sm text-slate-300">No film discussion has been featured yet.</p>}
+          </section>
           <div className="mt-6">
             <CommunityTabs selectedTab={selectedTab} onSelect={setSelectedTab} />
           </div>
@@ -2965,10 +2990,13 @@ export default function CommunityClient({
                 onFindPeople={() => setSelectedTab("People")}
               />
             ) : selectedTab === "Discussions" ? (
-              <DiscussionsTabContent
-                discussions={communityDiscussions}
-                onStartDiscussion={() => setIsDiscussionDialogOpen(true)}
-              />
+              <>
+                {discussionPostNotice ? <p role="status">{discussionPostNotice}</p> : null}
+                <DiscussionsTabContent
+                  discussions={communityDiscussions}
+                  onStartDiscussion={() => setIsDiscussionDialogOpen(true)}
+                />
+              </>
             ) : (
               <PeopleTabContent users={visibleDiscoverableUsers} />
             )}
@@ -2984,10 +3012,7 @@ export default function CommunityClient({
                 <WhoToFollowCard users={visibleDiscoverableUsers} />
               </>
             ) : null}
-            <TopReviewersCard
-              isLoading={false}
-              reviewers={topReviewers}
-            />
+            {selectedTab === "People" && <TopReviewersCard isLoading={false} reviewers={topReviewers} />}
           </aside>
         </section>
       </section>

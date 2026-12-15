@@ -18,6 +18,10 @@ type AutomaticGenreInput = {
   keywords?: string[];
 };
 
+export function hasSupportedRatingGenre(genreNames: readonly string[]) {
+  return genreNames.some(name => Object.hasOwn(GENRE_KEY_BY_TMDB_NAME, name));
+}
+
 const GENRE_KEY_BY_TMDB_NAME: Record<string, GenreKey> = {
   Action: "action",
   Adventure: "adventure",

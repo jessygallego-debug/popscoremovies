@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import ModalSurface from "@/app/components/modal-surface";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { MovieDnaResult } from "@/lib/movie-dna";
+import { movieHref } from "@/lib/urls";
+import type { MovieDnaResult, MovieDnaSpotlight } from "@/lib/movie-dna";
 import type { ProfileTopMovie } from "@/lib/profile-store";
 
 type ShareMovieDnaButtonProps = {
   dna: MovieDnaResult;
   isPublic?: boolean;
+  spotlight?: MovieDnaSpotlight | null;
   percentile: number | null;
   topMovies: ProfileTopMovie[];
   totalMoviesRated: number;
@@ -66,6 +69,7 @@ function getLoveTags(dna: MovieDnaResult) {
 
 export default function ShareMovieDnaButton({
   dna,
+  spotlight,
   isPublic = true,
   percentile,
   topMovies,
@@ -73,27 +77,33 @@ export default function ShareMovieDnaButton({
   username,
 }: ShareMovieDnaButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [format, setFormat] = useState<"feed" | "story">("feed");
+  const [format, setFormat] = useState<"feed" | "story">(spotlight ? "story" : "feed");
   const [status, setStatus] = useState("");
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const storyInsight = format === "story" ? spotlight : null;
   const favoriteGenre = dna.favoriteGenre ?? dna.mostRatedGenre;
   const loveTags = useMemo(() => getLoveTags(dna), [dna]);
-  const profilePath = `/profile/${encodeURIComponent(username)}#movie-dna`;
+  const profilePath = storyInsight ? movieHref(storyInsight.film) : `/profile/${encodeURIComponent(username)}#movie-dna`;
   const publicUrl =
     isPublic && typeof window !== "undefined"
       ? new URL(profilePath, window.location.origin).toString()
       : null;
-  const fileName = `${fileSafe(username)}-movie-dna${format === "story" ? "-story" : ""}.png`;
+  const fileName = storyInsight ? "movie-dna-spotlight-story.png" : `${fileSafe(username)}-movie-dna${format === "story" ? "-story" : ""}.png`;
 
   useEffect(() => {
     if (!isOpen) return;
+    const trigger = triggerRef.current;
     const previousOverflow = document.body.style.overflow;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") setIsOpen(false);
     };
+    closeRef.current?.focus();
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", closeOnEscape);
     return () => {
       document.body.style.overflow = previousOverflow;
+      trigger?.focus();
       window.removeEventListener("keydown", closeOnEscape);
     };
   }, [isOpen]);
@@ -117,6 +127,31 @@ export default function ShareMovieDnaButton({
     context.fillStyle = "#facc15";
     context.font = "900 44px Arial, sans-serif";
     context.fillText("POPSCORE MOVIES", 96, 132);
+
+    if (storyInsight) {
+      context.fillStyle = "#f0abfc";
+      context.font = "900 40px Arial, sans-serif";
+      context.fillText("MOVIE DNA SPOTLIGHT", 96, 370);
+      context.fillStyle = "#fff";
+      context.font = "900 76px Arial, sans-serif";
+      drawWrappedText(context, storyInsight.label, 96, 530, 875, 94, 3);
+      context.fillStyle = "#facc15";
+      context.font = "900 144px Arial, sans-serif";
+      context.fillText(`+${storyInsight.lift}`, 96, 910);
+      context.fillStyle = "#e2e8f0";
+      context.font = "700 40px Arial, sans-serif";
+      drawWrappedText(context, "Points higher in my favorites than across my full ratings in this genre.", 96, 1010, 875, 55, 3);
+      context.font = "700 32px Arial, sans-serif";
+      context.fillText(`${storyInsight.favoriteCount} favorites across ${storyInsight.count} fully rated movies`, 96, 1250, 875);
+      context.fillStyle = "#facc15";
+      context.font = "900 45px Arial, sans-serif";
+      context.fillText("Rate a movie", 96, 1510);
+      context.fillStyle = "#fff";
+      context.font = "700 40px Arial, sans-serif";
+      drawWrappedText(context, storyInsight.film.title, 96, 1580, 875, 50, 2);
+      context.fillText("popscoremovies.com", 96, 1775);
+      return canvasToBlob(canvas);
+    }
     context.fillStyle = "#ffffff";
     context.font = "900 54px Arial, sans-serif";
     context.fillText("YOUR MOVIE DNA", 96, 205);
@@ -243,7 +278,9 @@ export default function ShareMovieDnaButton({
     const file = new File([blob], fileName, { type: "image/png" });
     const data: ShareData = {
       files: [file],
-      text: `My PopScore Movie DNA: ${dna.personalityLabel}.`,
+      text: storyInsight
+        ? `${storyInsight.label} scored ${storyInsight.lift} points higher in my favorites than across my full ratings in this genre. Rate a movie on PopScore.`
+        : `My PopScore Movie DNA: ${dna.personalityLabel}.`,
       ...(publicUrl ? { url: publicUrl } : {}),
     };
 
@@ -259,18 +296,20 @@ export default function ShareMovieDnaButton({
       return;
     }
 
-    if (publicUrl) {
-      await navigator.clipboard.writeText(publicUrl).catch(() => null);
-      setStatus("Link copied. You can also download the image.");
-    } else {
-      setStatus("Download the image to share it privately.");
+    if (publicUrl && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(publicUrl);
+        setStatus("Link copied. You can also download the image.");
+        return;
+      } catch { /* Image download is still available. */ }
     }
+    setStatus("You can download the image to share it.");
   };
 
   const dialog =
     isOpen && typeof document !== "undefined"
       ? createPortal(
-          <div
+          <ModalSurface onDismiss={() => setIsOpen(false)}
             className="fixed inset-0 z-[10000] flex items-center justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-sm"
             role="dialog"
             aria-modal="true"
@@ -289,6 +328,7 @@ export default function ShareMovieDnaButton({
                 </div>
                 <button
                   type="button"
+                  ref={closeRef}
                   aria-label="Close share dialog"
                   onClick={() => setIsOpen(false)}
                   className="h-10 w-10 rounded-full border border-white/10 font-black text-slate-300 hover:text-white"
@@ -297,7 +337,13 @@ export default function ShareMovieDnaButton({
                 </button>
               </div>
 
-              <div className="mt-5 rounded-3xl border border-yellow-400/30 bg-purple-950/35 p-5">
+              {storyInsight ? <div className="mt-5 rounded-3xl border border-purple-400/35 bg-purple-950/40 p-5">
+                <p className="text-xs font-bold text-purple-200">Movie DNA spotlight</p>
+                <h3 className="mt-2 text-xl font-black">{storyInsight.label}</h3>
+                <p className="mt-2 text-lg font-black text-yellow-300">+{storyInsight.lift} points in my favorites</p>
+                <p className="mt-2 text-sm text-slate-300">Compared with my full ratings in the genre · {storyInsight.favoriteCount} favorites across {storyInsight.count} movies</p>
+                {publicUrl && <a className="mt-3 inline-flex min-h-10 items-center text-sm font-bold text-yellow-300 underline" href={profilePath}>Rate a movie · {storyInsight.film.title}</a>}
+              </div> : <div className="mt-5 rounded-3xl border border-yellow-400/30 bg-purple-950/35 p-5">
                 <p className="text-xs font-black uppercase tracking-[0.16em] text-yellow-300">
                   {username}&apos;s Movie DNA
                 </p>
@@ -340,7 +386,7 @@ export default function ShareMovieDnaButton({
                 <p className="mt-5 text-center text-xs font-black uppercase tracking-[0.16em] text-yellow-300">
                   popscoremovies.com
                 </p>
-              </div>
+              </div>}
 
               <div className="mt-4 grid grid-cols-2 gap-2" aria-label="Social image format">
                 <button
@@ -371,7 +417,7 @@ export default function ShareMovieDnaButton({
               </div>
               {status ? <p role="status" className="mt-3 text-center text-sm font-bold text-slate-300">{status}</p> : null}
             </div>
-          </div>,
+          </ModalSurface>,
           document.body
         )
       : null;
@@ -380,7 +426,9 @@ export default function ShareMovieDnaButton({
     <>
       <button
         type="button"
+        ref={triggerRef}
         onClick={() => {
+          setFormat(spotlight ? "story" : "feed");
           setStatus("");
           setIsOpen(true);
         }}

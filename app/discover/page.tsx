@@ -1,4 +1,6 @@
+import Link from "next/link";
 import type { Metadata } from "next";
+import ScrollMemory from "@/app/components/scroll-memory";
 import SiteHeader from "@/app/components/site-header";
 import DiscoverClient from "@/app/discover/discover-client";
 import {
@@ -66,17 +68,19 @@ export default async function DiscoverPage({
 
   return (
     <main className="min-h-screen bg-background overflow-hidden text-foreground">
+      <ScrollMemory />
       <section className="home-frame relative mx-auto max-w-[1500px] px-5 py-6 sm:px-8">
         <SiteHeader />
         <header className="mb-5 pt-5 sm:pt-6">
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Movie <span className="text-yellow-400">Match</span></h1>
-          <p className="mt-1 text-sm text-slate-300 sm:text-base">Discover your next favorite movie, personalized to your taste.</p>
+          <p className="mt-1 text-sm text-slate-300 sm:text-base">Browse popular picks or find movie matches based on your ratings.</p>
         </header>
         <DiscoverClient
           initialGenre={initialGenre}
           hasRequestedGenre={Boolean(requestedGenre)}
           recentlyRatedMovieId={recentlyRatedMovieId}
         />
+        <Link href="/in-flight" className="mt-6 inline-flex min-h-11 items-center text-sm font-bold text-yellow-300 hover:text-yellow-200">In-Flight Movies</Link>
       </section>
     </main>
   );

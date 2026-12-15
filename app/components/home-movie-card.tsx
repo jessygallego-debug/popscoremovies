@@ -18,11 +18,10 @@ function formatReleaseDate(date: string) {
     : new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(parsed);
 }
 
-export default function HomeMovieCard({ movie, score, rated, signedIn, today, comingSoon, returnTo }: {
+export default function HomeMovieCard({ movie, score, rated, today, comingSoon, returnTo }: {
   movie: MovieSummary;
   score?: HomeScore;
   rated: boolean;
-  signedIn: boolean;
   today: string;
   comingSoon?: boolean;
   returnTo: string;
@@ -50,7 +49,7 @@ export default function HomeMovieCard({ movie, score, rated, signedIn, today, co
       </h3>
       <p className="mt-0.5 min-h-4 text-xs text-slate-300">{release}{scorePresentation && ` · ${scorePresentation.label}`}</p>
       {!upcoming && <Link data-remember-scroll prefetch={false}
-        href={signedIn ? rating : `/profile/edit?mode=signin&returnTo=${encodeURIComponent(rating)}`}
+        href={rating}
         aria-label={`${action}: ${movie.title}${rated && ratingCount ? `, ${ratingCount}` : ""}`}
         className={`mt-1 inline-flex min-h-10 max-w-full items-center text-xs font-bold hover:text-yellow-300 ${rated ? "gap-2 rounded-md text-slate-300" : "rounded-full border border-white/15 px-2.5 text-slate-100 hover:border-yellow-400"}`}>
         {rated && scorePresentation && ratingCount ? (

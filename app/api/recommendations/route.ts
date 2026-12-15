@@ -13,7 +13,7 @@ import {
   movieFilterGenreTmdbIdForKey,
   normalizeMovieFilterGenreKey,
 } from "@/lib/profile-config";
-import { getRecommendationMovies, type MovieSummary } from "@/lib/tmdb";
+import { getRecommendationMovies, getImportSeedRecommendations, type MovieSummary } from "@/lib/tmdb";
 
 const RECOMMENDATION_LIMIT = 10;
 const CANDIDATE_LIMIT = 300;
@@ -35,6 +35,7 @@ type RatingQuestion = {
 };
 
 type MovieRatingRow = {
+  rating_source?: string | null;
   created_at: string;
   genre: string;
   genre_names: string[] | null;
@@ -59,7 +60,7 @@ type DiscoveryRecommendation = MovieSummary & {
   explanation: string;
   overallPopScore: number;
   recommendationMode: "fallback" | "personalized";
-  tasteMatchScore: number;
+  tasteMatchScore: number | null;
   totalRatings: number;
 };
 
@@ -107,7 +108,7 @@ async function getMovieRatingRows() {
 
   for (;;) {
     const page = await supabaseFetch<MovieRatingRow[]>(
-      `/movie_ratings?select=user_id,movie_id,movie_title,poster_path,release_date,genre,genre_names,ratings,weights,popscore,created_at,updated_at&order=updated_at.desc&limit=${pageSize}&offset=${offset}`
+      `/movie_ratings?select=user_id,movie_id,movie_title,poster_path,release_date,genre,genre_names,ratings,weights,popscore,rating_source,created_at,updated_at&order=updated_at.desc&limit=${pageSize}&offset=${offset}`
     );
 
     if (!page?.length) {
@@ -260,7 +261,7 @@ function buildCompletedRatingMovieIds(rows: MovieRatingRow[]) {
   return rows.reduce((movieIds, row) => {
     const movieId = normalizeMovieId(row.movie_id);
 
-    if (movieId && ratingHasPopScore(row)) {
+    if (movieId && (ratingHasPopScore(row) || (row.rating_source === "letterboxd_import" && Number(row.popscore) === 100))) {
       movieIds.add(movieId);
     }
 
@@ -327,7 +328,7 @@ function buildMovieAggregates(
   >();
 
   rows.forEach((row) => {
-    if (!ratingHasPopScore(row)) {
+    if (!ratingHasPopScore(row) && !(row.rating_source === "letterboxd_import" && Number(row.popscore) === 100)) {
       return;
     }
 
@@ -407,29 +408,18 @@ function buildUserTasteProfile(
 }
 
 function explainPersonalizedMatch(
-  genre: GenreKey,
   tasteProfile: Record<string, number>,
-  questions: readonly RatingQuestion[]
+  questions: readonly RatingQuestion[],
+  averages?: Record<string, number>,
 ) {
-  const strongestPreferences = [...questions]
-    .sort((first, second) => {
-      return (
-        (tasteProfile[second.key] ?? 0) * second.weight -
-        (tasteProfile[first.key] ?? 0) * first.weight
-      );
-    })
-    .slice(0, 2)
-    .map((question) => question.name.toLowerCase());
-
-  const genreLabel = genreLabelForKey(genre);
-
-  if (strongestPreferences.length === 0) {
-    return `Because it lines up with your ${genreLabel} taste profile.`;
-  }
-
-  return `Because you tend to reward ${strongestPreferences.join(
-    " and "
-  )} in ${genreLabel}.`;
+  const aligned = questions.filter(question => {
+    const average = averages?.[question.key];
+    const taste = tasteProfile[question.key];
+    return typeof average === "number" && taste > 3 && average > 3 && Math.abs(taste - average) <= 0.5;
+  }).sort((left, right) => right.weight - left.weight).slice(0, 2);
+  return aligned.length
+    ? `Community ratings for ${aligned.map(question => question.name.toLowerCase()).join(" and ")} are close to what you tend to rate highly.`
+    : "";
 }
 
 function uniqueMovies(movies: MovieSummary[]) {
@@ -446,23 +436,19 @@ function uniqueMovies(movies: MovieSummary[]) {
 
 function personalizeRecommendations({
   aggregates,
-  genre,
   movies,
   preferredLanguage,
   questions,
   tasteProfile,
 }: {
   aggregates: Map<string, MovieAggregate>;
-  genre: GenreKey;
   movies: MovieSummary[];
   preferredLanguage: string;
   questions: readonly RatingQuestion[];
   tasteProfile: Record<string, number>;
 }) {
-  const explanation = explainPersonalizedMatch(genre, tasteProfile, questions);
-
   return movies
-    .map((movie): DiscoveryRecommendation => {
+    .map((movie): DiscoveryRecommendation & { tasteMatchScore: number } => {
       const aggregate = aggregates.get(String(movie.id));
       const overallPopScore = aggregate?.overallPopScore ?? tmdbPopScore(movie);
       const difference = questions.reduce((total, question) => {
@@ -480,7 +466,7 @@ function personalizeRecommendations({
 
       return {
         ...movie,
-        explanation,
+        explanation: explainPersonalizedMatch(tasteProfile, questions, aggregate?.questionAverages),
         overallPopScore,
         recommendationMode: "personalized",
         tasteMatchScore,
@@ -621,6 +607,19 @@ export async function GET(request: NextRequest) {
     ? allRatingRows.filter((row) => row.user_id === userId)
     : [];
   const userRatedMovieIds = buildCompletedRatingMovieIds(userRows);
+  // Existing watches are public activity. Paginate so large imported libraries
+  // cannot silently leak already-watched movies back into recommendations.
+  if (/^[0-9a-f-]{36}$/i.test(userId)) {
+    for (let offset = 0; ; offset += 1000) {
+      const watches = await supabaseFetch<{ movie_id: string }[]>(`/user_movie_watches?user_id=eq.${userId}&select=movie_id&order=id&limit=1000&offset=${offset}`);
+      if (!watches) return NextResponse.json({ movies: [], mode: "fallback", highRatedCount: 0, message: "Your watch history is temporarily unavailable. Please try again." }, { status: 503 });
+      watches.forEach(watch => userRatedMovieIds.add(normalizeMovieId(watch.movie_id)));
+      if (watches.length < 1000) break;
+    }
+  }
+  const importedFavorites = userRows.filter(row => row.rating_source === "letterboxd_import" && Number(row.popscore) === 100 && (!ratingGenre || rowMatchesGenre(row, ratingGenre)));
+  importedFavorites.forEach(row => userRatedMovieIds.add(normalizeMovieId(row.movie_id)));
+  const seededMovies = importedFavorites.length ? await getImportSeedRecommendations(importedFavorites.map(row => row.movie_id)) : [];
   const userGenreRows = ratingGenre
     ? userRows.filter(
         (row) => rowMatchesGenre(row, ratingGenre) && ratingHasPopScore(row)
@@ -630,12 +629,19 @@ export async function GET(request: NextRequest) {
     (row) => Number(row.popscore ?? 0) >= 75
   );
   const candidateMovies = filterCandidateMoviesByReleaseYear(
-    filterCandidateMoviesByLocale(uniqueMovies(movies), movieLocalePreference),
+    filterCandidateMoviesByLocale(uniqueMovies([...seededMovies.filter(movie => movie.genre_ids?.includes(Number(tmdbGenreId))), ...movies]), movieLocalePreference),
     minReleaseYear
   ).filter((movie) => !userRatedMovieIds.has(normalizeMovieId(movie.id)));
   const aggregates = buildMovieAggregates(genreRatingRows, questions);
 
   if (!ratingGenre || highRatedRows.length < 3) {
+    if (importedFavorites.length) {
+      const seedIds = new Set(seededMovies.map(movie => movie.id));
+      const ranked = fallbackRecommendations({ aggregates, genre, movies: candidateMovies, preferredLanguage: movieLocalePreference.preferredLanguage });
+      const seedRanked = fallbackRecommendations({ aggregates, genre, movies: candidateMovies.filter(movie => seedIds.has(movie.id)), preferredLanguage: movieLocalePreference.preferredLanguage });
+      const combined = [...new Map([...seedRanked, ...ranked].map(movie => [movie.id, movie])).values()];
+      return NextResponse.json({ highRatedCount: importedFavorites.length, message: "Inspired by your Letterboxd five-star favorites.", mode: "personalized", ...batch(combined.map(movie => ({ ...movie, recommendationMode: "personalized", tasteMatchScore: null, explanation: "Inspired by your imported five-star favorites and this genre's highest-rated movies." }))) });
+    }
     return NextResponse.json({
       highRatedCount: highRatedRows.length,
       message: ratingGenre ? FALLBACK_MESSAGE : "",
@@ -657,7 +663,6 @@ export async function GET(request: NextRequest) {
     mode: "personalized",
     ...batch(personalizeRecommendations({
       aggregates,
-      genre: ratingGenre,
       movies: candidateMovies,
       preferredLanguage: movieLocalePreference.preferredLanguage,
       questions,

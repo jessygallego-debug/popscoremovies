@@ -11,6 +11,7 @@ import { movieHref } from "@/lib/urls";
 export type MatchMovie = MovieSummary & {
   recommendationMode: "fallback" | "personalized";
   tasteMatchScore: number | null;
+  explanation?: string;
 };
 
 const genreLabels = new Map(MOVIE_GENRE_FILTERS.map(option => [Number(option.id), option.name]));
@@ -52,7 +53,14 @@ export default function MatchCard({ movie, score, genre, genreLabel, today }: {
       <div className="mt-1 min-h-4 text-xs text-slate-300">
         {score && <span>PopScore: {score.score}% · {getPopScoreTitle(score.score).label}</span>}
       </div>
-      {!upcoming && <Link href={rate} prefetch={false} aria-label={`Rate Movie: ${movie.title}`}
+      {validMatch && movie.explanation && <p className="mt-2 text-xs leading-relaxed text-slate-300">
+        <strong>Why it fits</strong> · {movie.explanation}
+      </p>}
+      {!upcoming && <Link href={`${details}#where-to-watch`} data-remember-scroll data-scroll-return-to={returnTo}
+        prefetch={false} aria-label={`Where to Watch ${movie.title}`} className="mt-2 inline-flex min-h-10 items-center text-xs font-bold text-yellow-300 hover:underline">
+        Where to Watch
+      </Link>}
+      {!upcoming && <Link href={rate} data-remember-scroll data-scroll-return-to={returnTo} prefetch={false} aria-label={`Rate Movie: ${movie.title}`}
         className="mt-2 inline-flex min-h-10 items-center justify-center rounded-full border border-white/20 px-3 text-xs font-bold hover:border-yellow-400 hover:text-yellow-300">
         Rate Movie
       </Link>}

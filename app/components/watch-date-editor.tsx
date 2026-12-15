@@ -1,5 +1,6 @@
 "use client";
 
+import ModalSurface from "@/app/components/modal-surface";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -100,7 +101,7 @@ export default function WatchDateEditor({
           }}
           className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-5"
         >
-          <section
+          <ModalSurface as="section" onDismiss={() => setIsOpen(false)}
             role="dialog"
             aria-modal="true"
             aria-labelledby={`watch-date-${watch.id}`}
@@ -190,8 +191,8 @@ export default function WatchDateEditor({
                 Remove watch entry
               </button>
             ) : null}
-            {error ? <p className="mt-3 text-sm font-bold text-red-300">{error}</p> : null}
-          </section>
+            {error ? <p role="alert" className="mt-3 text-sm font-bold text-red-300">{error}</p> : null}
+          </ModalSurface>
         </div>,
         document.body
       ) : null}

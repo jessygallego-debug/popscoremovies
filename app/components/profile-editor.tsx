@@ -1,6 +1,8 @@
 "use client";
 
+import ModalSurface from "@/app/components/modal-surface";
 import Link from "next/link";
+import { safeReturnPath } from "@/lib/rating-draft";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import AvatarPicker from "@/app/components/avatar-picker";
@@ -41,19 +43,9 @@ import {
   resolveYearlyRecapPreference,
 } from "@/lib/yearly-recap-preference";
 
-function getSafeReturnPath(returnTo: string | null) {
-  if (!returnTo || !returnTo.startsWith("/") || returnTo.startsWith("//")) {
-    return "/";
-  }
-
-  if (returnTo.startsWith("/profile/edit")) {
-    return "/";
-  }
-
-  return returnTo;
-}
 
 function hasCompletedRating(rating: UserMovieRating) {
+  if (rating.ratingSource === "letterboxd_import" && rating.popscore === 100) return true;
   return Boolean(
     rating.weights.length && rating.ratings && Object.keys(rating.ratings).length
   );
@@ -74,7 +66,9 @@ export default function ProfileEditor() {
   const searchParams = useSearchParams();
   const { setCachedProfile, refreshProfile } = usePopFile();
   const isRegistration = searchParams.get("mode") === "signup";
-  const returnTo = getSafeReturnPath(searchParams.get("returnTo"));
+  const safePath = safeReturnPath(searchParams.get("returnTo"));
+  const returnTo = safePath.startsWith("/profile/edit") ? "/" : safePath;
+  const ratingReturn = returnTo.startsWith("/rate?") ? returnTo : null;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -94,6 +88,7 @@ export default function ProfileEditor() {
   const [ratedMovieCount, setRatedMovieCount] = useState(0);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [isSendingRecovery, setIsSendingRecovery] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
@@ -116,6 +111,7 @@ export default function ProfileEditor() {
 
     getCurrentUser().then((nextUser) => {
       setUser(nextUser);
+      setAuthReady(true);
 
       if (nextUser) {
         Promise.all([
@@ -127,6 +123,10 @@ export default function ProfileEditor() {
             nextProfile?.avatar_key ?? firstUnlockedAvatarKey(nextRatedMovieCount)
           );
 
+          if (nextProfile && ratingReturn && !authResult.isPasswordRecovery) {
+            router.replace(ratingReturn);
+            return;
+          }
           setProfile(nextProfile);
           setUsername(nextProfile?.username ?? "");
           setRatedMovieCount(nextRatedMovieCount);
@@ -155,7 +155,7 @@ export default function ProfileEditor() {
         });
       }
     });
-  }, []);
+  }, [ratingReturn, router]);
 
   const requestPasswordReset = () => {
     const trimmedEmail = email.trim();
@@ -230,6 +230,7 @@ export default function ProfileEditor() {
           Sign in with your email and password. New here? Create an account,
           then choose your username, avatar, and favorite genre.
         </p>
+        {ratingReturn && <Link href={ratingReturn} className="mt-3 inline-block text-sm font-bold text-yellow-300 underline">Back to your rating</Link>}
         <p className="mt-3 text-sm text-slate-300">{isRegistration ? "Already have an account? " : "New to PopScore? "}<Link href={`/profile/edit?mode=${isRegistration ? "signin" : "signup"}&returnTo=${encodeURIComponent(returnTo)}`} className="font-bold text-yellow-300 underline">{isRegistration ? "Sign In" : "Join Free"}</Link></p>
         <form
           className="mt-6 space-y-4"
@@ -248,6 +249,7 @@ export default function ProfileEditor() {
                 return getProfileByUserId(nextUser.id).then((nextProfile) => {
                   if (nextProfile) {
                     return refreshProfile().then(() => router.push(returnTo));
+                    return;
                   }
 
                   window.location.reload();
@@ -259,6 +261,7 @@ export default function ProfileEditor() {
         >
           <input
             type="email"
+            disabled={!authReady}
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
@@ -267,6 +270,7 @@ export default function ProfileEditor() {
           />
           <input
             type="password"
+            disabled={!authReady}
             required
             minLength={8}
             value={password}
@@ -275,14 +279,14 @@ export default function ProfileEditor() {
             className="min-h-12 w-full rounded-xl border border-slate-800 bg-black px-4 font-bold text-white outline-none focus:border-yellow-400"
           />
           <button
-            disabled={isSigningIn}
+            disabled={!authReady || isSigningIn}
             className="min-h-12 w-full rounded-xl bg-yellow-400 px-5 font-black text-black hover:bg-yellow-300 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSigningIn ? "Signing In..." : "Sign In"}
           </button>
           <button
             type="button"
-            disabled={isSigningIn || isSendingRecovery}
+            disabled={!authReady || isSigningIn || isSendingRecovery}
             onClick={() => {
               if (!email.trim() || password.length < 8) {
                 setMessage(
@@ -293,7 +297,7 @@ export default function ProfileEditor() {
 
               setIsSigningIn(true);
               setMessage("");
-              signUpWithPassword(email.trim(), password)
+              signUpWithPassword(email.trim(), password, ratingReturn ?? undefined)
                 .then((signedIn) => {
                   if (signedIn) {
                     window.location.reload();
@@ -331,7 +335,7 @@ export default function ProfileEditor() {
           </div>
         </form>
         {message ? (
-          <p className="mt-4 text-sm font-bold text-yellow-300">{message}</p>
+          <p role="status" className="mt-4 text-sm font-bold text-yellow-300">{message}</p>
         ) : null}
       </section>
     );
@@ -379,7 +383,7 @@ export default function ProfileEditor() {
       </div>
 
       {message ? (
-        <p className="mt-4 rounded-2xl border border-yellow-400/20 bg-black/40 p-4 text-sm font-bold text-yellow-300">
+        <p role="status" className="mt-4 rounded-2xl border border-yellow-400/20 bg-black/40 p-4 text-sm font-bold text-yellow-300">
           {message}
         </p>
       ) : null}
@@ -415,6 +419,7 @@ export default function ProfileEditor() {
               setCachedProfile(nextProfile);
               setUsername(nextProfile.username);
               setMessage("PopFile saved.");
+              if (ratingReturn) router.push(ratingReturn);
             })
             .catch((error: Error) => {
               if (process.env.NODE_ENV !== "production") {
@@ -529,7 +534,7 @@ export default function ProfileEditor() {
       ) : null}
 
       {isPasswordModalOpen ? (
-        <div
+        <ModalSurface onDismiss={() => { if (!isUpdatingPassword) setIsPasswordModalOpen(false); }}
           role="dialog"
           aria-modal="true"
           aria-labelledby="set-new-password-title"
@@ -611,7 +616,7 @@ export default function ProfileEditor() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalSurface>
       ) : null}
     </section>
   );

@@ -1,4 +1,4 @@
-"use client";
+import { isImportedPopScore } from "@/lib/rating-source";
 import { createInFlightReadPool } from "@/lib/in-flight-read";
 import {
   avatarForKey,
@@ -73,6 +73,7 @@ export type UserMovieRatingSource =
   | "movie_match"
   | "onboarding"
   | "bulk"
+  | "letterboxd_import"
   | "imported";
 
 export type UserMovieWatchType =
@@ -82,6 +83,7 @@ export type UserMovieWatchType =
   | "imported";
 
 export type UserMovieWatch = {
+  movieMetadata?: { title: string; posterPath: string | null; genreNames: string[] } | null;
   createdAt: string;
   id: string;
   movieId: string;
@@ -96,6 +98,8 @@ export type UserMovieWatch = {
 export type SavedUserMovieRating = {
   rating: UserMovieRating;
   watch: UserMovieWatch | null;
+  updated: boolean;
+  watchSaveFailed?: boolean;
 };
 
 export const POPSCORE_WATCHES_UPDATED_EVENT = "popscore:watches-updated";
@@ -519,7 +523,7 @@ export function consumeAuthRedirect() {
   const authType = hashParams.get("type");
 
   if (errorDescription) {
-    window.history.replaceState(null, "", window.location.pathname);
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
     return {
       error: errorDescription.replace(/\+/g, " "),
       signedIn: false,
@@ -544,7 +548,7 @@ export function consumeAuthRedirect() {
   };
 
   writeSession(session);
-  window.history.replaceState(null, "", window.location.pathname);
+  window.history.replaceState(null, "", window.location.pathname + window.location.search);
   return {
     error: null,
     signedIn: true,
@@ -663,14 +667,18 @@ export async function signInWithPassword(email: string, password: string) {
   saveAuthSession((await response.json()) as SupabaseAuthResponse);
 }
 
-export async function signUpWithPassword(email: string, password: string) {
+export async function signUpWithPassword(email: string, password: string, returnTo?: string) {
   const config = getSupabaseConfig();
 
   if (!config) {
     throw new Error("Supabase is not configured.");
   }
 
-  const response = await fetch(`${config.authUrl}/signup`, {
+  const redirectUrl = returnTo && typeof window !== "undefined"
+    ? new URL("/profile/edit", window.location.origin)
+    : new URL(getEmailRedirectUrl());
+  if (returnTo) redirectUrl.searchParams.set("returnTo", returnTo);
+  const response = await fetch(`${config.authUrl}/signup?redirect_to=${encodeURIComponent(redirectUrl.href)}`, {
     method: "POST",
     headers: {
       apikey: config.key,
@@ -679,9 +687,6 @@ export async function signUpWithPassword(email: string, password: string) {
     body: JSON.stringify({
       email,
       password,
-      options: {
-        email_redirect_to: getEmailRedirectUrl(),
-      },
     }),
   });
 
@@ -700,9 +705,9 @@ export async function signUpWithPassword(email: string, password: string) {
   return Boolean(authResponse.access_token);
 }
 
-export async function getCurrentUser() {
+export async function getCurrentUser(token?: string) {
   const config = getSupabaseConfig();
-  const accessToken = await getSupabaseAccessToken();
+  const accessToken = token ?? await getSupabaseAccessToken();
 
   if (!config || !accessToken) {
     return null;
@@ -864,9 +869,9 @@ export async function getProfilesByUsernames(usernames: string[]) {
   ).catch(() => []);
 }
 
-export async function getProfileByUserId(userId: string) {
+export async function getProfileByUserId(userId: string, accessToken?: string) {
   const rows = await supabaseFetch<ProfileRecord[]>(
-    `/profiles?user_id=eq.${encodeURIComponent(userId)}&select=*`
+    `/profiles?user_id=eq.${encodeURIComponent(userId)}&select=*`, {}, accessToken
   );
 
   return rows[0] ?? null;
@@ -1130,6 +1135,7 @@ export async function updateProfileTopMovies(movies: ProfileTopMovie[]) {
 }
 
 type MovieWatchRow = {
+  movie_metadata?: UserMovieWatch["movieMetadata"];
   created_at: string;
   id: string;
   movie_id: string;
@@ -1143,6 +1149,7 @@ type MovieWatchRow = {
 
 function mapMovieWatchRow(row: MovieWatchRow): UserMovieWatch {
   return {
+    movieMetadata: row.movie_metadata,
     createdAt: row.created_at,
     id: row.id,
     movieId: row.movie_id,
@@ -1169,21 +1176,30 @@ function notifyMovieWatchUpdates() {
 }
 
 async function insertUserMovieWatch({
+  accessToken,
+  includeMetadata,
+  initialWatchId,
   movie,
   ratingId,
   userId,
   watchedDate,
   watchType,
 }: {
+  accessToken?: string;
+  includeMetadata?: boolean;
+  initialWatchId?: string;
   movie: MovieMeta;
   ratingId: string | null;
   userId: string;
   watchedDate: string | null;
   watchType: UserMovieWatchType;
 }) {
-  const rows = await supabaseFetch<MovieWatchRow[]>("/user_movie_watches", {
+  const path = initialWatchId ? "/user_movie_watches?on_conflict=id" : "/user_movie_watches";
+  const rows = await supabaseFetch<MovieWatchRow[]>(path, {
     body: JSON.stringify({
+      id: initialWatchId,
       movie_id: movie.movieId,
+      ...(includeMetadata ? { movie_metadata: { title: movie.movieTitle, posterPath: movie.posterPath ?? null, genreNames: movie.genreNames ?? [] } } : {}),
       rating_id: ratingId,
       runtime_minutes:
         movie.runtimeMinutes && movie.runtimeMinutes > 0
@@ -1193,20 +1209,25 @@ async function insertUserMovieWatch({
       watched_date: watchedDate,
       watch_type: watchType,
     }),
-    headers: { Prefer: "return=representation" },
+    headers: { Prefer: initialWatchId ? "resolution=ignore-duplicates,return=representation" : "return=representation" },
     method: "POST",
-  });
-  const watch = rows[0] ? mapMovieWatchRow(rows[0]) : null;
+  }, accessToken);
+  const row = rows[0] ?? (initialWatchId && includeMetadata
+    ? (await supabaseFetch<MovieWatchRow[]>(`/user_movie_watches?id=eq.${encodeURIComponent(initialWatchId)}&user_id=eq.${encodeURIComponent(userId)}&movie_id=eq.${encodeURIComponent(movie.movieId)}`, {}, accessToken))[0]
+    : null);
+  const watch = row ? mapMovieWatchRow(row) : null;
 
   if (watch) notifyMovieWatchUpdates();
   return watch;
 }
 
 function rowHasPopScoreRating(row: {
+  rating_source?: string | null;
+  popscore?: number | null;
   ratings?: Record<string, number> | null;
   weights?: { key: string; weight: number }[] | null;
 }) {
-  return Boolean(
+  return isImportedPopScore(row) || Boolean(
     row.weights?.length && row.ratings && Object.keys(row.ratings).length > 0
   );
 }
@@ -1236,6 +1257,7 @@ async function getProfilesByUserIds(userIds: string[]) {
 }
 
 export async function saveUserMovieRating({
+  authenticatedSave,
   genre,
   movie,
   popscore,
@@ -1245,6 +1267,7 @@ export async function saveUserMovieRating({
   reviewComment = "",
   watchType,
 }: {
+  authenticatedSave?: { accessToken: string; userId: string; watchedDate: string };
   genre: string;
   movie: MovieMeta;
   popscore: number;
@@ -1254,9 +1277,10 @@ export async function saveUserMovieRating({
   reviewComment?: string;
   watchType?: UserMovieWatchType | null;
 }): Promise<SavedUserMovieRating | null> {
-  const user = await getCurrentUser();
+  const accessToken = authenticatedSave?.accessToken;
+  const user = await getCurrentUser(accessToken);
 
-  if (!user) {
+  if (!user || (authenticatedSave && user.id !== authenticatedSave.userId)) {
     return null;
   }
 
@@ -1273,7 +1297,7 @@ export async function saveUserMovieRating({
     movie_title: string;
     popscore: number;
     poster_path: string | null;
-    rating_source?: UserMovieRatingSource;
+    rating_source?: UserMovieRatingSource | null;
     ratings: Record<string, number>;
     release_date: string | null;
     review_comment?: string;
@@ -1285,6 +1309,7 @@ export async function saveUserMovieRating({
     movie_id: movie.movieId,
     movie_title: movie.movieTitle,
     popscore,
+    rating_source: ratingSource ?? null,
     poster_path: movie.posterPath ?? null,
     ratings,
     release_date: movie.releaseDate ?? null,
@@ -1305,7 +1330,7 @@ export async function saveUserMovieRating({
     options: RequestInit
   ) => {
     try {
-      return await supabaseFetch<MovieRatingRow[]>(path, options);
+      return await supabaseFetch<MovieRatingRow[]>(path, options, accessToken);
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
 
@@ -1319,16 +1344,16 @@ export async function saveUserMovieRating({
       return supabaseFetch<MovieRatingRow[]>(path, {
         ...options,
         body: JSON.stringify(fallbackBody),
-      });
+      }, accessToken);
     }
   };
 
   const existingRows = await supabaseFetch<
-    Pick<MovieRatingRow, "id" | "ratings" | "weights">[]
+    Pick<MovieRatingRow, "id" | "ratings" | "weights" | "rating_source" | "popscore">[]
   >(
     `/movie_ratings?user_id=eq.${encodeURIComponent(
       user.id
-    )}&movie_id=eq.${encodeURIComponent(movie.movieId)}&select=id,ratings,weights`
+    )}&movie_id=eq.${encodeURIComponent(movie.movieId)}&select=id,ratings,weights,rating_source,popscore`, {}, accessToken
   );
   const wasAlreadyFullyRated = rowHasPopScoreRating(existingRows[0] ?? {});
   const resolvedWatchType =
@@ -1337,7 +1362,7 @@ export async function saveUserMovieRating({
 
   if (existingRows[0]) {
     const rows = await saveWithRatingSourceFallback(
-      `/movie_ratings?id=eq.${encodeURIComponent(existingRows[0].id)}`,
+      `/movie_ratings?id=eq.${encodeURIComponent(existingRows[0].id)}&user_id=eq.${encodeURIComponent(user.id)}`,
       {
         method: "PATCH",
         headers: {
@@ -1367,30 +1392,64 @@ export async function saveUserMovieRating({
     throw new Error("Rating saved but could not be loaded. Please try again.");
   }
 
+  const ownerId = user.id;
+  const ratingId = savedRow.id;
+  async function saveViewing() {
+    const watchedDate = authenticatedSave?.watchedDate ?? movieWatchDateKey();
+    if (resolvedWatchType === "first_watch") {
+      const membership = `user_id=eq.${encodeURIComponent(ownerId)}&movie_id=eq.${encodeURIComponent(movie.movieId)}`;
+      const linked = await supabaseFetch<MovieWatchRow[]>(
+        `/user_movie_watches?${membership}&rating_id=eq.${encodeURIComponent(ratingId)}&limit=1`, {}, accessToken,
+      );
+      if (linked[0]) return mapMovieWatchRow(linked[0]);
+      const pending = await supabaseFetch<MovieWatchRow[]>(
+        `/user_movie_watches?${membership}&watched_date=not.is.null&order=watched_date.desc,created_at.desc,id.asc&limit=1`, {}, accessToken,
+      );
+      if (pending[0] && !pending[0].rating_id) {
+        const attached = await supabaseFetch<MovieWatchRow[]>(
+          `/user_movie_watches?${membership}&id=eq.${encodeURIComponent(pending[0].id)}&rating_id=is.null`,
+          { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ rating_id: ratingId }) },
+          accessToken,
+        );
+        if (attached[0]) {
+          notifyMovieWatchUpdates();
+          return mapMovieWatchRow(attached[0]);
+        }
+      }
+      const updated = await supabaseFetch<MovieWatchRow[]>(
+        `/user_movie_watches?${membership}&rating_id=eq.${encodeURIComponent(ratingId)}&limit=1`, {}, accessToken,
+      );
+      if (updated[0]) return mapMovieWatchRow(updated[0]);
+    }
+    return insertUserMovieWatch({
+      accessToken, initialWatchId: authenticatedSave ? ratingId : undefined,
+      movie, ratingId, userId: ownerId,
+      watchedDate: resolvedWatchType === "historical" || resolvedWatchType === "imported" ? null : watchedDate,
+      watchType: resolvedWatchType!,
+    });
+  }
+
+  let watchSaveFailed = false;
   const watch =
     resolvedWatchType && !wasAlreadyFullyRated
-      ? await insertUserMovieWatch({
-          movie,
-          ratingId: savedRow.id,
-          userId: user.id,
-          watchedDate:
-            resolvedWatchType === "historical" || resolvedWatchType === "imported"
-              ? null
-              : movieWatchDateKey(),
-          watchType: resolvedWatchType,
+      ? await saveViewing().catch(error => {
+          if (!authenticatedSave) throw error;
+          watchSaveFailed = true;
+          return null;
         })
       : null;
 
-  return { rating: mapRatingRow(savedRow), watch };
+  return { rating: mapRatingRow(savedRow), watch, updated: Boolean(existingRows[0]), watchSaveFailed };
 }
 
 export async function saveMovieRatingGenreVote(
   movieId: string,
-  genre: string
+  genre: string,
+  expectedUserId?: string,
 ) {
   const user = await getCurrentUser();
 
-  if (!user || !/^\d+$/.test(movieId)) return null;
+  if (!user || (expectedUserId && user.id !== expectedUserId) || !/^\d+$/.test(movieId)) return null;
 
   return supabaseFetch<null>(
     "/movie_rating_genre_votes?on_conflict=user_id,movie_id",
@@ -1409,14 +1468,50 @@ export async function saveMovieRatingGenreVote(
   );
 }
 
+async function fetchAllProfileRows<T>(path: string) {
+  const rows: T[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const page = await supabaseFetch<T[]>(`${path}&limit=1000&offset=${offset}`);
+    rows.push(...page);
+    if (page.length < 1000) return rows;
+  }
+}
+
 export async function getUserMovieWatches(userId: string) {
-  const rows = await supabaseFetch<MovieWatchRow[]>(
+  const rows = await fetchAllProfileRows<MovieWatchRow>(
     `/user_movie_watches?user_id=eq.${encodeURIComponent(
       userId
     )}&select=*&order=watched_date.desc.nullslast,created_at.desc`
   );
 
   return rows.map(mapMovieWatchRow);
+}
+
+export async function logUserMovieViewing({
+  movie, watchedDate, rewatch, requestId, expectedUserId,
+}: {
+  movie: MovieMeta;
+  watchedDate: string;
+  rewatch: boolean;
+  requestId: string;
+  expectedUserId: string;
+}) {
+  const accessToken = await getSupabaseAccessToken();
+  const user = accessToken ? await getCurrentUser(accessToken) : null;
+  if (!user || user.id !== expectedUserId) throw new Error("Sign in again to log this viewing.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(watchedDate) || watchedDate > movieWatchDateKey()) {
+    throw new Error("Choose a valid watched date that is today or earlier.");
+  }
+  return insertUserMovieWatch({
+    accessToken: accessToken!,
+    includeMetadata: true,
+    initialWatchId: requestId,
+    movie,
+    ratingId: null,
+    userId: user.id,
+    watchedDate,
+    watchType: rewatch ? "rewatch" : "first_watch",
+  });
 }
 
 export async function logUserMovieRewatch({
@@ -1499,7 +1594,7 @@ export async function removeUserMovieWatch(id: string) {
 }
 
 export async function getUserRatings(userId: string) {
-  const rows = await supabaseFetch<Parameters<typeof mapRatingRow>[0][]>(
+  const rows = await fetchAllProfileRows<Parameters<typeof mapRatingRow>[0]>(
     `/movie_ratings?user_id=eq.${encodeURIComponent(
       userId
     )}&select=*&order=updated_at.desc`
@@ -1510,6 +1605,8 @@ export async function getUserRatings(userId: string) {
 
 export async function getAllUserRatingCounts(): Promise<UserRatingCount[]> {
   type RatingCountRow = {
+    rating_source?: string | null;
+    popscore?: number | null;
     movie_id: string;
     ratings: Record<string, number> | null;
     user_id: string;
@@ -1522,7 +1619,7 @@ export async function getAllUserRatingCounts(): Promise<UserRatingCount[]> {
 
   for (;;) {
     const page = await supabaseFetch<RatingCountRow[]>(
-      `/movie_ratings?select=user_id,movie_id,ratings,weights&order=user_id.asc,movie_id.asc&limit=${pageSize}&offset=${offset}`
+      `/movie_ratings?select=user_id,movie_id,ratings,weights,rating_source,popscore&order=user_id.asc,movie_id.asc&limit=${pageSize}&offset=${offset}`
     );
 
     rows.push(...page);
@@ -1745,7 +1842,7 @@ function mapWatchlistRow(row: {
 }
 
 export async function getWatchlist(userId: string) {
-  const rows = await supabaseFetch<Parameters<typeof mapWatchlistRow>[0][]>(
+  const rows = await fetchAllProfileRows<Parameters<typeof mapWatchlistRow>[0]>(
     `/watchlist?user_id=eq.${encodeURIComponent(
       userId
     )}&select=*&order=created_at.desc`
@@ -1755,17 +1852,17 @@ export async function getWatchlist(userId: string) {
 }
 
 export async function getWatchlistMovieIds(userId: string) {
-  const rows = await supabaseFetch<{ movie_id: string }[]>(
-    `/watchlist?user_id=eq.${encodeURIComponent(userId)}&select=movie_id`
+  const rows = await fetchAllProfileRows<{ movie_id: string }>(
+    `/watchlist?user_id=eq.${encodeURIComponent(userId)}&select=movie_id&order=id`
   );
 
   return rows.map((row) => row.movie_id);
 }
 
-export async function removeFromWatchlist(movieId: string) {
+export async function removeFromWatchlist(movieId: string, expectedUserId?: string) {
   const user = await getCurrentUser();
 
-  if (!user) {
+  if (!user || (expectedUserId && user.id !== expectedUserId)) {
     return;
   }
 
@@ -1780,4 +1877,5 @@ export async function removeFromWatchlist(movieId: string) {
     movieId,
     userId: user.id,
   });
+  return true;
 }

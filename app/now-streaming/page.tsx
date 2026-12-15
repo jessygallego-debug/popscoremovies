@@ -6,7 +6,7 @@ import StreamingBrowser from "@/app/streaming/streaming-browser";
 export const metadata: Metadata = {
   title: "Now Streaming",
   description: "See up to 50 popular movies included with streaming subscriptions, with recent digital releases first.",
-  alternates: { canonical: "/now-streaming" },
+  alternates: { canonical: "/streaming" },
 };
 
 export default function NowStreamingPage() {
@@ -19,7 +19,7 @@ export default function NowStreamingPage() {
         </Link>
         <h1 className="mt-3 text-3xl font-black sm:text-5xl">Now Streaming</h1>
         <p className="mb-8 mt-3 text-slate-300">Browse up to 50 popular movies included with a subscription, with recent digital releases first.</p>
-        <StreamingBrowser returnTo="/now-streaming" />
+        <StreamingBrowser path="/now-streaming" />
         <p className="mt-8 text-xs leading-6 text-slate-400">Catalogs vary by country and subscription plan and may change. Confirm availability with your service.</p>
       </div>
     </main>
