@@ -49,7 +49,6 @@ function PersonalWatchlist({ userId }: { userId: string }) {
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState<string>();
   const [onMyServices, setOnMyServices] = useState(false);
-  const [runtime, setRuntime] = useState<number>();
   const availability = useWatchlistAvailability((movies ?? []).map(movie => movie.movieId));
   const [sort, setSort] = useState<Sort>("added-desc");
   const [notice, setNotice] = useState<{ text: string; undo?: WatchlistMovie; error?: boolean }>();
@@ -107,8 +106,7 @@ function PersonalWatchlist({ userId }: { userId: string }) {
     const coverage = availability.coverage.get(movie.movieId);
     return (!active || genreIndex.get(movie.movieId)?.has(active)) &&
       (!search || movie.movieTitle.toLocaleLowerCase().includes(search)) &&
-      (!onMyServices || coverage?.offers.some(availability.matches)) &&
-      (!runtime || (coverage?.runtime && coverage.runtime <= runtime));
+      (!onMyServices || coverage?.offers.some(availability.matches));
   });
   visible.sort((a, b) => {
     const byAdded = Date.parse(b.created_at) - Date.parse(a.created_at);
@@ -158,21 +156,14 @@ function PersonalWatchlist({ userId }: { userId: string }) {
             <input type="checkbox" checked={onMyServices} onChange={event => setOnMyServices(event.target.checked)} className="accent-yellow-400" />
             On my services
           </label>
-          <label className="flex items-center gap-2 text-sm font-bold">
-            Runtime limit
-            <select className={control} value={runtime ?? ""} onChange={event => setRuntime(Number(event.target.value) || undefined)}>
-              <option value="">Any length</option>
-              {[90, 105, 120, 150, 180].map(limit => <option key={limit} value={limit}>{limit} minutes</option>)}
-            </select>
-          </label>
           <Link href="/streaming" className="text-sm font-bold text-yellow-300 hover:underline">Manage streaming services</Link>
         </div>
         <p className="mb-3 text-xs text-slate-400">Availability in {availability.country} from JustWatch. {onMyServices && !availability.serviceIds.size ? "Select streaming services to see what your subscriptions include." : availability.incomplete ? "Some titles could not be checked." : ""}</p>
         <GenreSelector active={active} genres={genreOptions} onSelect={setGenre} className="mb-4" />
-        {!visible.length && availability.loading && (onMyServices || runtime) ? <p role="status" className="text-sm text-slate-300">Checking saved movies…</p> : !visible.length ? <section className="py-5">
+        {!visible.length && availability.loading && onMyServices ? <p role="status" className="text-sm text-slate-300">Checking saved movies…</p> : !visible.length ? <section className="py-5">
             <h2 className="text-lg font-bold">No matching movies</h2>
-            <p className="mt-1 text-sm text-slate-300">Try a different search or genre, or relax the service and runtime filters.</p>
-            <button type="button" className="mt-3 min-h-10 text-sm font-bold text-yellow-300 underline" onClick={() => { setQuery(""); setGenre(undefined); setOnMyServices(false); setRuntime(undefined); }}>Clear Filters</button>
+            <p className="mt-1 text-sm text-slate-300">Try a different search or genre, or turn off the service filter.</p>
+            <button type="button" className="mt-3 min-h-10 text-sm font-bold text-yellow-300 underline" onClick={() => { setQuery(""); setGenre(undefined); setOnMyServices(false); }}>Clear Filters</button>
           </section> : <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {visible.map(movie => <WatchlistCard key={movie.movieId} movie={movie} score={scores[movie.movieId]} today={today} country={availability.country}
               coverage={availability.coverage.get(movie.movieId)}
