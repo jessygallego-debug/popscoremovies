@@ -1684,6 +1684,7 @@ export default function ProfileTabs({ username }: { username: string }) {
           </div>
           <div className={styles.dna}>
             <MovieDnaSection
+              watches={watches}
               key={profile.user_id}
               ownerUserId={profile.user_id}
               isOwnProfile={isOwnProfile}

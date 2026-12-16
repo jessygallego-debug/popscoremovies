@@ -22,7 +22,7 @@ import {
 import { MOVIE_DNA_UNLOCK_COUNT } from "@/lib/movie-dna-insights";
 import type { GenreKey } from "@/lib/genre-rating-config";
 import { ratingToPercent } from "@/lib/popscore-store";
-import { saveMovieDnaSnapshot, type ProfileTopMovie, type UserMovieRating } from "@/lib/profile-store";
+import { saveMovieDnaSnapshot, type ProfileTopMovie, type UserMovieRating, type UserMovieWatch } from "@/lib/profile-store";
 import { posterUrl } from "@/lib/tmdb";
 import { movieHref } from "@/lib/urls";
 
@@ -31,6 +31,7 @@ type MovieDnaSectionProps = {
   isOwnProfile: boolean;
   percentile: number | null;
   ratings: UserMovieRating[];
+  watches: UserMovieWatch[];
   topMovies: ProfileTopMovie[];
   totalMoviesRated: number;
   username: string;
@@ -48,16 +49,15 @@ function insightGenre(dna: MovieDnaResult) {
   return dna.favoriteGenre ?? dna.mostRatedGenre;
 }
 
-function MonthInMovies({ ratings, isOwnProfile }: Pick<MovieDnaSectionProps, "ratings" | "isOwnProfile">) {
+function MonthInMovies({ ratings, watches }: Pick<MovieDnaSectionProps, "ratings" | "watches">) {
   const now = new Date();
-  const { topMovie, topGenre } = monthInMovies(ratings, now);
+  const { topMovie, mostWatchedGenre } = monthInMovies(ratings, watches, now);
   return (
     <section aria-label="Your Month in Movies" className={panelClass("mb-4 p-4 sm:p-5")}>
       <h3 className="text-xl font-black text-white">Your Month in Movies</h3>
       <p className="mt-1 text-sm text-slate-400">{now.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</p>
-      {topMovie ? (
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div className={panelClass("min-w-0 p-3")}>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {topMovie ? <div className={panelClass("min-w-0 p-3")}>
             <h4 className="text-xs font-bold text-slate-300">Top Movie</h4>
             <Link href={movieHref({ id: topMovie.movieId, title: topMovie.movieTitle })}
               className="mt-2 flex items-center gap-3 hover:underline">
@@ -69,16 +69,13 @@ function MonthInMovies({ ratings, isOwnProfile }: Pick<MovieDnaSectionProps, "ra
                 <span className="block text-yellow-300">{Math.round(topMovie.popscore)}%</span>
               </span>
             </Link>
-          </div>
-          {topGenre && <div className={panelClass("min-w-0 p-3")}>
-            <h4 className="text-xs font-bold text-slate-300">Top Genre</h4>
-            <p className="mt-2 text-sm text-slate-300"><strong className="text-white">{topGenre.name}</strong> · <strong className="text-yellow-300">{Math.round(topGenre.average)}% avg</strong> · {topGenre.count} {topGenre.count === 1 ? "movie" : "movies"} rated</p>
+          </div> : <p className="text-sm text-slate-300">No movies rated yet this month.</p>}
+          {mostWatchedGenre && <div className={panelClass("min-w-0 p-3")}>
+            <h4 className="text-xs font-bold text-slate-300">Most Watched Genre</h4>
+            <p className="mt-2 text-sm text-slate-300"><strong className="text-white">{mostWatchedGenre.name}</strong> · <strong className="text-yellow-300">{mostWatchedGenre.count} {mostWatchedGenre.count === 1 ? "movie" : "movies"} watched</strong></p>
           </div>}
         </div>
-      ) : <div className="mt-3 text-sm text-slate-300">
-        <p>No movies rated yet this month.</p>
-        {isOwnProfile && <Link href="/rate" className="inline-flex min-h-10 items-center font-bold text-yellow-300 hover:underline">Rate a movie</Link>}
-      </div>}
+
     </section>
   );
 }
@@ -384,6 +381,7 @@ export function MovieDnaSkeleton() {
 }
 
 export default function MovieDnaSection({
+  watches,
   ownerUserId,
   isOwnProfile,
   percentile,
@@ -440,7 +438,7 @@ export default function MovieDnaSection({
       </div>
 
       <div className="mt-2.5 sm:mt-4">
-        <MonthInMovies ratings={ratings} isOwnProfile={isOwnProfile} />
+        <MonthInMovies ratings={ratings} watches={watches} />
         {count < 5 ? (
           <UnlockCard count={count} />
         ) : (

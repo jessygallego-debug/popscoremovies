@@ -52,7 +52,7 @@ function ActivityMetric({ label, value }: { label: string; value: string | numbe
   return (
     <div className="min-w-0">
       <dt className="text-xs font-semibold text-slate-400">{label}</dt>
-      <dd className="mt-0.5 font-black text-white">{value}</dd>
+      <dd className="mt-0.5 font-black text-white [overflow-wrap:anywhere]">{value}</dd>
     </div>
   );
 }
@@ -227,7 +227,7 @@ export default function YearlyMovieActivity({
                   />
                 </Link>
                 <div className="min-w-0 self-center">
-                  <Link href={movieHref({ id: watch.movieId, title: movieTitle })} className="line-clamp-2 text-sm font-black text-white hover:text-yellow-300">
+                  <Link href={movieHref({ id: watch.movieId, title: movieTitle })} className="line-clamp-2 text-sm font-black text-white [overflow-wrap:anywhere] hover:text-yellow-300">
                     {movieTitle}
                   </Link>
                   <p className="mt-1 text-xs font-bold text-slate-400">

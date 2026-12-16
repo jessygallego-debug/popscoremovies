@@ -77,7 +77,7 @@ function actionSpotlightRatings() {
   });
 }
 
-test("monthly winners use original local dates, distinct movies and unrounded averages", () => {
+test("monthly winners use original rating dates and distinct movies watched this month", () => {
   const now = new Date(2026, 11, 15);
   const start = new Date(2026, 11, 1).getTime();
   const row = (id: string, score: number, genre: string, time = start) => ({
@@ -86,14 +86,23 @@ test("monthly winners use original local dates, distinct movies and unrounded av
   const excluded = [row("1", 100, "action", start - 1), row("2", 100, "action", +new Date(2027, 0, 1)),
     { ...row("10", 100, "action"), ratings: {}, weights: [] },
     { ...row("3", 100, "action"), ratingSource: "letterboxd_import" }];
-  expect(monthInMovies(excluded, now).topMovie).toBeUndefined();
+  const watch = (movieId: string, watchedDate: string, genre: string) => ({
+    movieId, watchedDate, movieMetadata: { title: movieId, posterPath: null, genreNames: [genre] },
+  });
+  const watches = [
+    watch("4", "2026-12-01", "Action"), watch("4", "2026-12-20", "Action"),
+    watch("5", "2026-12-31", "Comedy"), watch("6", "2026-12-01", "Comedy"),
+    watch("7", "2026-11-30", "Action"), watch("8", "2027-01-01", "Action"),
+  ];
+  expect(monthInMovies(excluded, [], now).topMovie).toBeUndefined();
   const solo = row("4", 92.4, "horror");
-  const rows = [...excluded, solo, solo, row("5", 92.3, "action"), row("6", 92.3, "action")];
-  expect(monthInMovies(rows, now).topGenre).toEqual({ name: "Horror", average: 92.4, count: 1 });
-  const newest = row("7", 92.4, "", start + 1);
-  expect(monthInMovies([...rows, newest], now).topMovie).toBe(newest);
-  expect(monthInMovies([newest], now).topGenre).toBeUndefined();
-  expect(monthInMovies([solo, row("8", 92.4, "action"), row("9", 92.4, "action")], now).topGenre?.name).toBe("Action");
+  expect(monthInMovies([solo], watches.slice(0, 2), now).mostWatchedGenre).toEqual({ name: "Horror", count: 1 });
+  expect(monthInMovies([solo], [], now).mostWatchedGenre).toBeUndefined();
+  const newest = row("9", 92.4, "", start + 1);
+  const winners = monthInMovies([...excluded, solo, newest], watches, now);
+  expect(winners.topMovie).toBe(newest);
+  expect(winners.mostWatchedGenre).toEqual({ name: "Comedy", count: 2 });
+  expect(monthInMovies([], watches, now).mostWatchedGenre).toEqual({ name: "Comedy", count: 2 });
 });
 
 test("spotlight uses actual genre-question evidence and ignores incomplete and imported ratings", () => {
@@ -479,18 +488,27 @@ test("owner previews one genuine spotlight and shares or downloads a private Sto
 test("monthly card wraps its linked poster and title on desktop and mobile", async ({ page }) => {
   const title = "A very long movie title " + "Unbroken".repeat(12);
   await mockPopFile(page, [{ ...rating("155", { updated: new Date().toISOString() }), movieTitle: title, created_at: new Date().toISOString() }]);
+  const today = new Date();
+  const watchedDate = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), "01"].join("-");
+  await page.route("**/rest/v1/user_movie_watches?**", route => route.fulfill({ json: [{
+    id: "watch-1", user_id: "user-1", movie_id: "155", watched_date: watchedDate,
+    movie_metadata: { title, posterPath: null, genreNames: ["Horror"] },
+    created_at: today.toISOString(), updated_at: today.toISOString(), watch_type: "first_watch",
+  }] }));
   await page.goto("/profile/movie_fan#movie-dna");
   for (const name of ["Your Movie Journey", "Achievements", "Recent Activity"]) {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   }
   const card = page.getByRole("region", { name: "Your Month in Movies" });
-  await expect(card.getByText("Horror · 80% avg · 1 movie rated")).toBeVisible();
+  await expect(card.getByText("Horror · 1 movie watched")).toBeVisible();
   const link = card.getByRole("link", { name: new RegExp(title) });
   await expect(link).toHaveAttribute("href", /-155$/);
   for (const width of [1280, 320, 390]) {
     await page.setViewportSize({ width, height: 844 });
+    const journal = page.getByRole("region", { name: "Watch Journal" });
+    await expect(journal.getByText(title, { exact: true })).toBeVisible();
     const movie = await card.getByText("Top Movie").boundingBox();
-    const genre = await card.getByText("Top Genre").boundingBox();
+    const genre = await card.getByText("Most Watched Genre").boundingBox();
     expect(width < 640 ? genre!.y > movie!.y : genre!.y === movie!.y).toBeTruthy();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await link.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -502,6 +520,7 @@ test("monthly card wraps its linked poster and title on desktop and mobile", asy
 test("shows the zero and progress unlock states", async ({ page }) => {
   await mockPopFile(page, []);
   await page.goto("/profile/movie_fan#movie-dna");
+  await expect(page.getByRole("region", { name: "Your Month in Movies" }).getByRole("link", { name: "Rate a movie" })).toHaveCount(0);
   await expect(page.getByText("No movies rated yet this month.")).toBeVisible();
   await expect(page.getByText("Your Movie DNA is still forming.")).toBeVisible();
 

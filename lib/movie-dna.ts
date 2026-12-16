@@ -1,3 +1,4 @@
+import type { UserMovieWatch } from "./profile-store";
 import {
   genreLabelForKey,
   normalizeProfileGenreKey,
@@ -85,7 +86,7 @@ function primaryGenre(rating: MovieDnaRating) {
   const label = genreLabelForKey(rating.genre).trim();
   return label || rating.genreNames?.[0]?.trim() || "Unknown";
 }
-export function monthInMovies(ratings: MovieDnaRating[], now: Date) {
+export function monthInMovies(ratings: MovieDnaRating[], watches: Pick<UserMovieWatch, "movieId" | "watchedDate" | "movieMetadata">[], now: Date) {
   const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
   const end = new Date(now.getFullYear(), now.getMonth() + 1, 1).getTime();
   const ranked = ratings.filter(rating => {
@@ -97,22 +98,23 @@ export function monthInMovies(ratings: MovieDnaRating[], now: Date) {
   }).sort((a, b) => b.popscore - a.popscore || Date.parse(b.created_at) - Date.parse(a.created_at) ||
     a.movieId.localeCompare(b.movieId) || a.id.localeCompare(b.id));
 
+  const month = String(now.getFullYear()) + "-" + String(now.getMonth() + 1).padStart(2, "0");
+  const ratingsByMovie = new Map(ratings.map(rating => [rating.movieId, rating]));
   const seen = new Set<string>();
-  const genres = new Map<string, { total: number; count: number }>();
-  for (const rating of ranked) {
-    if (seen.has(rating.movieId)) continue;
-    seen.add(rating.movieId);
-    const genre = primaryGenre(rating);
-    if (genre.toLowerCase() === "unknown") continue;
-    const group = genres.get(genre) ?? { total: 0, count: 0 };
-    group.total += rating.popscore;
-    group.count++;
-    genres.set(genre, group);
+  const counts = new Map<string, number>();
+  for (const watch of watches) {
+    if (watch.watchedDate?.slice(0, 7) !== month || seen.has(watch.movieId)) continue;
+    const rating = ratingsByMovie.get(watch.movieId);
+    const savedGenre = rating && primaryGenre(rating);
+    const genre = savedGenre && savedGenre.toLowerCase() !== "unknown"
+      ? savedGenre : genreLabelForKey(watch.movieMetadata?.genreNames[0]).trim();
+    if (!genre || genre.toLowerCase() === "unknown") continue;
+    seen.add(watch.movieId);
+    counts.set(genre, (counts.get(genre) ?? 0) + 1);
   }
-  const [topGenre] = Array.from(genres, ([name, { total, count }]) => ({
-    name, count, average: total / count,
-  })).sort((a, b) => b.average - a.average || b.count - a.count || a.name.localeCompare(b.name));
-  return { topMovie: ranked[0], topGenre };
+  const [mostWatchedGenre] = Array.from(counts, ([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  return { topMovie: ranked[0], mostWatchedGenre };
 }
 
 function coreScore(
