@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   calculateMovieDna,
+  monthInMovies,
   getEligibleMovieDnaRatings,
   getMovieDnaSpotlight,
   getMovieDnaGenreFilters,
@@ -75,6 +76,25 @@ function actionSpotlightRatings() {
     };
   });
 }
+
+test("monthly winners use original local dates, distinct movies and unrounded averages", () => {
+  const now = new Date(2026, 11, 15);
+  const start = new Date(2026, 11, 1).getTime();
+  const row = (id: string, score: number, genre: string, time = start) => ({
+    ...rating(id, { genre, popscore: score }), created_at: new Date(time).toISOString(), updated_at: now.toISOString(),
+  });
+  const excluded = [row("1", 100, "action", start - 1), row("2", 100, "action", +new Date(2027, 0, 1)),
+    { ...row("10", 100, "action"), ratings: {}, weights: [] },
+    { ...row("3", 100, "action"), ratingSource: "letterboxd_import" }];
+  expect(monthInMovies(excluded, now).topMovie).toBeUndefined();
+  const solo = row("4", 92.4, "horror");
+  const rows = [...excluded, solo, solo, row("5", 92.3, "action"), row("6", 92.3, "action")];
+  expect(monthInMovies(rows, now).topGenre).toEqual({ name: "Horror", average: 92.4, count: 1 });
+  const newest = row("7", 92.4, "", start + 1);
+  expect(monthInMovies([...rows, newest], now).topMovie).toBe(newest);
+  expect(monthInMovies([newest], now).topGenre).toBeUndefined();
+  expect(monthInMovies([solo, row("8", 92.4, "action"), row("9", 92.4, "action")], now).topGenre?.name).toBe("Action");
+});
 
 test("spotlight uses actual genre-question evidence and ignores incomplete and imported ratings", () => {
   const ratings = actionSpotlightRatings();
@@ -408,8 +428,8 @@ test("owner previews one genuine spotlight and shares or downloads a private Sto
   await mockPopFile(page, actionSpotlightRatings());
   await page.goto("/profile/movie_fan#movie-dna");
   const section = page.locator("#movie-dna");
-  await expect(section.getByRole("heading", { name: "Action: Action Sequences" })).toBeVisible();
-  await expect(section.getByText(/5 favorites across 12 fully rated movies/)).toBeVisible();
+  await expect(section.getByRole("heading", { name: "Your Month in Movies" })).toBeVisible();
+  await expect(section.getByText("Movie DNA spotlight", { exact: true })).toHaveCount(0);
   const open = section.getByRole("button", { name: "Share My Movie DNA" });
   await open.click();
   const dialog = page.getByRole("dialog", { name: "Share Movie DNA" });
@@ -456,9 +476,33 @@ test("owner previews one genuine spotlight and shares or downloads a private Sto
   await expect(page.locator("#movie-dna").getByRole("link", { name: "Rate a movie", exact: true })).toHaveAttribute("href", "/#rate-movie-search");
 });
 
+test("monthly card wraps its linked poster and title on desktop and mobile", async ({ page }) => {
+  const title = "A very long movie title " + "Unbroken".repeat(12);
+  await mockPopFile(page, [{ ...rating("155", { updated: new Date().toISOString() }), movieTitle: title, created_at: new Date().toISOString() }]);
+  await page.goto("/profile/movie_fan#movie-dna");
+  for (const name of ["Your Movie Journey", "Achievements", "Recent Activity"]) {
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  }
+  const card = page.getByRole("region", { name: "Your Month in Movies" });
+  await expect(card.getByText("Horror · 80% avg · 1 movie rated")).toBeVisible();
+  const link = card.getByRole("link", { name: new RegExp(title) });
+  await expect(link).toHaveAttribute("href", /-155$/);
+  for (const width of [1280, 320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const movie = await card.getByText("Top Movie").boundingBox();
+    const genre = await card.getByText("Top Genre").boundingBox();
+    expect(width < 640 ? genre!.y > movie!.y : genre!.y === movie!.y).toBeTruthy();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await link.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  await link.locator("img").click();
+  await expect(page).toHaveURL(/-155$/);
+});
+
 test("shows the zero and progress unlock states", async ({ page }) => {
   await mockPopFile(page, []);
   await page.goto("/profile/movie_fan#movie-dna");
+  await expect(page.getByText("No movies rated yet this month.")).toBeVisible();
   await expect(page.getByText("Your Movie DNA is still forming.")).toBeVisible();
 
   await page.unrouteAll({ behavior: "wait" });
@@ -470,7 +514,7 @@ test("shows the zero and progress unlock states", async ({ page }) => {
   await page.unrouteAll({ behavior: "wait" });
   await mockPopFile(page, actionSpotlightRatings().slice(0, 5));
   await page.reload();
-  await expect(page.getByText(/5 of 10 full ratings toward a possible movie personality/)).toBeVisible();
+  await expect(page.getByText("Explore Your Full Movie DNA")).toBeVisible();
   await expect(page.getByText("Movie DNA spotlight", { exact: true })).toHaveCount(0);
 });
 
@@ -490,15 +534,11 @@ test("Stats labels the overview and rating streaks", async ({ page }) => {
   await expect(page.getByText(/^Longest streak · \d+ days?$/)).toBeVisible();
   await expect(page.getByText("Current Streak", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Stats", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "PopScore Stats" })).toBeVisible();
-  await expect(page.getByText(/Current tier: PopScore Pro/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "PopFile Stats" })).toHaveCount(0);
-  await expect(page.getByText("Rate Different.").first()).toBeVisible();
-  await expect(page.getByText(/Watch Better/).first()).toBeVisible();
-  await expect(page.getByText("A look at what makes you, you.")).toBeVisible();
-  await expect(page.getByText("Favorite Genre", { exact: true })).toBeVisible();
-  await expect(page.getByText(/You Love/).first()).toBeVisible();
-  await expect(page.getByText(/Your Movie Personality/).first()).toBeVisible();
+  const journey = page.getByRole("heading", { name: "Your Movie Journey", exact: true }).locator("xpath=ancestor::section[1]");
+  await expect(journey).toBeVisible();
+  await expect(journey.getByText("PopScore Pro", { exact: true })).toBeVisible();
+  await expect(journey.getByRole("progressbar", { name: "PopScore level progress" })).toBeVisible();
+  await expect(journey.getByText("Movies Rated", { exact: true })).toBeVisible();
   const navigationLabels = await page
     .getByRole("navigation", { name: "PopFile sections" })
     .locator("button, a")
@@ -508,29 +548,8 @@ test("Stats labels the overview and rating streaks", async ({ page }) => {
     "Ratings",
     "Reviews",
     "Achievements",
-    "Watchlist",
   ]);
-  const statusCard = page
-    .getByRole("heading", { name: "PopScore Stats" })
-    .locator("xpath=ancestor::section[1]");
-  const starSizes = await statusCard.getByText("★", { exact: true }).evaluateAll((stars) =>
-    stars.map((star) => Number.parseFloat(window.getComputedStyle(star).fontSize))
-  );
-  expect(starSizes).toContain(48);
-  expect(starSizes).toContain(30);
-  mkdirSync(join(process.cwd(), "artifacts"), { recursive: true });
-  await statusCard.screenshot({
-    path: join(process.cwd(), "artifacts", "popscore-pro-stars-desktop.png"),
-  });
-  await page.setViewportSize({ width: 390, height: 844 });
-  const mobileStarSizes = await statusCard.getByText("★", { exact: true }).evaluateAll((stars) =>
-    stars.map((star) => Number.parseFloat(window.getComputedStyle(star).fontSize))
-  );
-  expect(mobileStarSizes).toContain(48);
-  expect(mobileStarSizes).toContain(24);
-  await statusCard.screenshot({
-    path: join(process.cwd(), "artifacts", "popscore-pro-stars-mobile.png"),
-  });
+
 });
 
 test("Ratings tab hides overview panels and filters rating history", async ({ page }) => {

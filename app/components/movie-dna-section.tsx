@@ -9,6 +9,7 @@ import MoviePosterImage from "@/app/components/movie-poster-image";
 import ShareMovieDnaButton from "@/app/components/share-movie-dna-button";
 import {
   calculateMovieDna,
+  monthInMovies,
   getMovieDnaGenreFilters,
   getFullMovieDnaRatings,
   getMovieDnaSpotlight,
@@ -45,6 +46,41 @@ function averageToPercent(value: number) {
 
 function insightGenre(dna: MovieDnaResult) {
   return dna.favoriteGenre ?? dna.mostRatedGenre;
+}
+
+function MonthInMovies({ ratings, isOwnProfile }: Pick<MovieDnaSectionProps, "ratings" | "isOwnProfile">) {
+  const now = new Date();
+  const { topMovie, topGenre } = monthInMovies(ratings, now);
+  return (
+    <section aria-label="Your Month in Movies" className={panelClass("mb-4 p-4 sm:p-5")}>
+      <h3 className="text-xl font-black text-white">Your Month in Movies</h3>
+      <p className="mt-1 text-sm text-slate-400">{now.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</p>
+      {topMovie ? (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className={panelClass("min-w-0 p-3")}>
+            <h4 className="text-xs font-bold text-slate-300">Top Movie</h4>
+            <Link href={movieHref({ id: topMovie.movieId, title: topMovie.movieTitle })}
+              className="mt-2 flex items-center gap-3 hover:underline">
+              <span className="relative aspect-[2/3] w-14 shrink-0 overflow-hidden rounded-lg bg-slate-900">
+                <MoviePosterImage src={posterUrl(topMovie.posterPath ?? null, "w342")} fallbackMovieId={topMovie.movieId} alt="" sizes="56px" />
+              </span>
+              <span className="min-w-0 font-bold text-white [overflow-wrap:anywhere]">
+                {topMovie.movieTitle}
+                <span className="block text-yellow-300">{Math.round(topMovie.popscore)}%</span>
+              </span>
+            </Link>
+          </div>
+          {topGenre && <div className={panelClass("min-w-0 p-3")}>
+            <h4 className="text-xs font-bold text-slate-300">Top Genre</h4>
+            <p className="mt-2 text-sm text-slate-300"><strong className="text-white">{topGenre.name}</strong> · <strong className="text-yellow-300">{Math.round(topGenre.average)}% avg</strong> · {topGenre.count} {topGenre.count === 1 ? "movie" : "movies"} rated</p>
+          </div>}
+        </div>
+      ) : <div className="mt-3 text-sm text-slate-300">
+        <p>No movies rated yet this month.</p>
+        {isOwnProfile && <Link href="/rate" className="inline-flex min-h-10 items-center font-bold text-yellow-300 hover:underline">Rate a movie</Link>}
+      </div>}
+    </section>
+  );
 }
 
 function UnlockCard({ count }: { count: number }) {
@@ -404,17 +440,11 @@ export default function MovieDnaSection({
       </div>
 
       <div className="mt-2.5 sm:mt-4">
+        <MonthInMovies ratings={ratings} isOwnProfile={isOwnProfile} />
         {count < 5 ? (
           <UnlockCard count={count} />
         ) : (
           <div className="space-y-4 sm:space-y-5">
-            {isOwnProfile && spotlight && <div className={panelClass("border-purple-400/35 p-4 sm:p-5")}>
-              <p className="text-xs font-bold text-purple-200">Movie DNA spotlight</p>
-              <h3 className="mt-1 text-xl font-black text-white">{spotlight.label}</h3>
-              <p className="mt-1 text-sm text-slate-200">You scored this question {spotlight.lift} points higher in your favorites than across your full ratings in this genre.</p>
-              <p className="mt-2 text-xs text-slate-400">{spotlight.favoriteCount} favorites across {spotlight.count} fully rated movies in this genre</p>
-              <Link className="mt-2 inline-flex min-h-10 items-center text-sm font-bold text-yellow-300 hover:underline" href={movieHref(spotlight.film)}>{spotlight.film.title}</Link>
-            </div>}
             {isOwnProfile && <Link href="/rate" className="inline-flex min-h-10 items-center text-sm font-bold text-yellow-300 hover:underline">Rate a movie</Link>}
             <SummaryCard dna={dna} />
             <details className="group rounded-2xl border border-slate-700/60 bg-[#081020]/65">

@@ -85,6 +85,36 @@ function primaryGenre(rating: MovieDnaRating) {
   const label = genreLabelForKey(rating.genre).trim();
   return label || rating.genreNames?.[0]?.trim() || "Unknown";
 }
+export function monthInMovies(ratings: MovieDnaRating[], now: Date) {
+  const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  const end = new Date(now.getFullYear(), now.getMonth() + 1, 1).getTime();
+  const ranked = ratings.filter(rating => {
+    const time = Date.parse(rating.created_at);
+    // Imported records have an ingestion timestamp rather than an original rating date.
+    return rating.ratingSource !== "imported" && rating.ratingSource !== "letterboxd_import" &&
+      !rating.deleted_at && !rating.is_deleted && Number.isFinite(rating.popscore) &&
+      rating.weights.length > 0 && Object.keys(rating.ratings).length > 0 && time >= start && time < end;
+  }).sort((a, b) => b.popscore - a.popscore || Date.parse(b.created_at) - Date.parse(a.created_at) ||
+    a.movieId.localeCompare(b.movieId) || a.id.localeCompare(b.id));
+
+  const seen = new Set<string>();
+  const genres = new Map<string, { total: number; count: number }>();
+  for (const rating of ranked) {
+    if (seen.has(rating.movieId)) continue;
+    seen.add(rating.movieId);
+    const genre = primaryGenre(rating);
+    if (genre.toLowerCase() === "unknown") continue;
+    const group = genres.get(genre) ?? { total: 0, count: 0 };
+    group.total += rating.popscore;
+    group.count++;
+    genres.set(genre, group);
+  }
+  const [topGenre] = Array.from(genres, ([name, { total, count }]) => ({
+    name, count, average: total / count,
+  })).sort((a, b) => b.average - a.average || b.count - a.count || a.name.localeCompare(b.name));
+  return { topMovie: ranked[0], topGenre };
+}
+
 function coreScore(
   rating: MovieDnaRating,
   key: "story" | "acting" | "rewatch"
