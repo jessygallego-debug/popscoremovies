@@ -165,7 +165,7 @@ function PersonalWatchlist({ userId }: { userId: string }) {
             <p className="mt-1 text-sm text-slate-300">Try a different search or genre, or turn off the service filter.</p>
             <button type="button" className="mt-3 min-h-10 text-sm font-bold text-yellow-300 underline" onClick={() => { setQuery(""); setGenre(undefined); setOnMyServices(false); }}>Clear Filters</button>
           </section> : <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-            {visible.map(movie => <WatchlistCard key={movie.movieId} movie={movie} score={scores[movie.movieId]} today={today}
+            {visible.map(movie => <WatchlistCard key={movie.movieId} movie={movie} score={scores[movie.movieId]} today={today} country={availability.country}
               coverage={availability.coverage.get(movie.movieId)}
               rated={ratedIds.has(movie.movieId)} onRemove={() => void remove(movie)} />)}
           </div>}

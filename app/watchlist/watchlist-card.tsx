@@ -10,17 +10,19 @@ import { movieHref } from "@/lib/urls";
 
 const menuItem = "block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-yellow-300";
 
-export default function WatchlistCard({ movie, score, rated, today, coverage, onRemove }: {
+export default function WatchlistCard({ movie, score, rated, today, country, coverage, onRemove }: {
   movie: WatchlistMovie;
   score?: HomeScore;
   rated: boolean;
   today: string;
+  country: string;
   coverage?: { releaseDate?: string; } | null;
   onRemove: () => void;
 }) {
   const release = movie.releaseDate || coverage?.releaseDate || "";
   const upcoming = !release || release > today;
   const details = movieHref({ id: movie.movieId, title: movie.movieTitle }) + "?returnTo=%2Fwatchlist";
+  const where = `${details}&region=${encodeURIComponent(country)}#where-to-watch`;
   const rate = `/rate?movie=${encodeURIComponent(movie.movieId)}&returnTo=%2Fwatchlist&from=watchlist`;
   return (
     <article className="group flex min-w-0 flex-col">
@@ -51,6 +53,7 @@ export default function WatchlistCard({ movie, score, rated, today, coverage, on
           </summary>
           <div className="absolute right-0 top-full z-30 w-48 rounded-xl border border-slate-700 bg-slate-950 p-1 shadow-xl max-sm:group-odd:left-0 max-sm:group-odd:right-auto">
             <Link href={details} data-remember-scroll prefetch={false} className={menuItem}>Movie Details</Link>
+            <Link href={where} data-remember-scroll prefetch={false} className={menuItem}>Where to Watch</Link>
             <button type="button" onClick={onRemove} className={menuItem}>Remove from Watchlist</button>
           </div>
         </details>
