@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import type { HomeScore } from "@/app/components/home-movie-card";
-import StreamingOfferLabels from "@/app/components/streaming-offer-labels";
 import MoviePosterImage from "@/app/components/movie-poster-image";
 import { getPopScoreTitle } from "@/lib/popscore-presentation";
 import type { WatchlistMovie } from "@/lib/profile-store";
-import { formatReleaseMonthYear, posterUrl, type StreamingOffer } from "@/lib/tmdb";
+import { formatReleaseMonthYear, posterUrl } from "@/lib/tmdb";
 import { movieHref } from "@/lib/urls";
 
 const menuItem = "block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-yellow-300";
@@ -17,10 +16,9 @@ export default function WatchlistCard({ movie, score, rated, today, country, cov
   rated: boolean;
   today: string;
   country: string;
-  coverage?: { releaseDate?: string; offers: StreamingOffer[]; availabilityKnown: boolean } | null;
+  coverage?: { releaseDate?: string; } | null;
   onRemove: () => void;
 }) {
-  const subscriptions = coverage?.offers.filter(offer => offer.payment === "subscription");
   const release = movie.releaseDate || coverage?.releaseDate || "";
   const upcoming = !release || release > today;
   const details = movieHref({ id: movie.movieId, title: movie.movieTitle }) + "?returnTo=%2Fwatchlist";
@@ -60,11 +58,6 @@ export default function WatchlistCard({ movie, score, rated, today, country, cov
           </div>
         </details>
       </div>
-      {!upcoming && <div className="mb-2 text-xs text-slate-300">
-        {subscriptions?.length ? <Link href={where} className="space-y-1 hover:text-yellow-300">
-          <StreamingOfferLabels offers={subscriptions} />
-        </Link> : <p>{coverage === undefined ? "Checking availability…" : coverage?.availabilityKnown ? "No subscription listed" : "Availability unverified"}</p>}
-      </div>}
       {!upcoming && <Link href={rate} prefetch={false} className="mt-auto inline-flex min-h-10 w-full items-center justify-center rounded-full bg-yellow-400 px-2 text-xs font-black text-slate-950 hover:bg-yellow-300 sm:text-sm">
         {rated ? "Edit Rating" : "Rate Movie"}
       </Link>}
