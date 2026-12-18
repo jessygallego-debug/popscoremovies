@@ -12,6 +12,8 @@ type RatingSubmission = {
 };
 
 export type RatingRow = RatingSubmission & {
+  rating_source?: string | null;
+  popscore?: number | null;
   movie_title?: string;
   genre_names?: string[] | null;
   poster_path?: string | null;
@@ -31,6 +33,7 @@ function clamp(value: number, min: number, max: number) {
 }
 
 function calculateSubmissionScore(submission: RatingRow) {
+  if (submission.rating_source === "letterboxd_import" && Number(submission.popscore) === 100) return 1;
   const score = submission.weights.reduce(
     (total, question) => {
       const rating = submission.ratings[question.key];
@@ -101,12 +104,13 @@ export async function fetchRatingRows(
 ) {
   const rows: RatingRow[] = [];
   const filter = movieIds ? `movie_id=in.(${movieIds.map(id => encodeURIComponent(JSON.stringify(id))).join(",")})&` : "";
+  const profileFields = tableName === "movie_ratings" ? ",rating_source,popscore" : "";
   const metadataFields = tableName === "movie_ratings" && !movieIds ? ",movie_title,poster_path,release_date,genre_names" : "";
   try {
     // Page the result so popular movies cannot truncate other movies' ratings.
     for (let offset = 0; ; offset += 1000) {
       const response = await supabaseFetch(
-        `/${tableName}?${filter}select=id,genre,ratings,weights,created_at,movie_id${metadataFields}&order=id&limit=1000&offset=${offset}`,
+        `/${tableName}?${filter}select=id,genre,ratings,weights,created_at,movie_id${profileFields}${metadataFields}&order=id&limit=1000&offset=${offset}`,
         signal ? { signal } : undefined
       );
       const page = await response.json() as RatingRow[];
@@ -120,6 +124,7 @@ export async function fetchRatingRows(
 }
 
 function hasCompletedRating(submission: RatingRow) {
+  if (submission.rating_source === "letterboxd_import" && Number(submission.popscore) === 100) return true;
   return Boolean(
     submission.weights?.length &&
       submission.ratings &&

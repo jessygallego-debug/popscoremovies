@@ -2,6 +2,7 @@ import { avatarForKey } from "@/lib/profile-config";
 import { containsProfanity, normalizeReviewComment } from "@/lib/review-comments";
 
 type MovieRatingReviewRow = {
+  rating_source?: string | null;
   id: string;
   user_id: string;
   popscore: number | string;
@@ -102,10 +103,11 @@ export async function getMovieAggregateRatingForSeo(
     const rows = await supabaseFetch<MovieRatingReviewRow[]>(
       `/movie_ratings?movie_id=eq.${encodeURIComponent(
         movieId
-      )}&select=popscore,ratings,weights`
+      )}&select=popscore,ratings,weights,rating_source`
     );
     const completedRows = rows.filter(
       (row) =>
+        (row.rating_source === "letterboxd_import" && Number(row.popscore) === 100) ||
         row.weights?.length &&
         row.ratings &&
         Object.keys(row.ratings).length > 0

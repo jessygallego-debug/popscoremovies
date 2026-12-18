@@ -2,6 +2,8 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 
 type SiteStatsRow = {
+  rating_source?: string | null;
+  popscore?: number | null;
   id?: string | null;
   movie_id?: string | null;
   ratings?: Record<string, unknown> | null;
@@ -75,6 +77,7 @@ async function fetchAllRows(
 }
 
 function hasCompletedRating(row: SiteStatsRow) {
+  if (row.rating_source === "letterboxd_import" && Number(row.popscore) === 100) return true;
   return Boolean(
     row.weights?.length &&
       row.ratings &&
@@ -96,7 +99,7 @@ async function loadSiteEngagementTotals(
   const [profileRatings, legacyRatings] = await Promise.all([
     fetchAllRows(
       "movie_ratings",
-      "id,user_id,movie_id,ratings,weights",
+      "id,user_id,movie_id,ratings,weights,rating_source,popscore",
       signal
     ),
     fetchAllRows(

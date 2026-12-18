@@ -9,6 +9,7 @@ import { avatarForKey } from "@/lib/profile-config";
 
 const menuItems = [
   { href: "/profile/edit", label: "Edit PopFile" },
+  { href: "/import/letterboxd", label: "Import Movie History" },
   { href: "/community", label: "Community" },
   { href: "/watchlist", label: "Watchlist" },
   { href: "/discover", label: "Movie Match" },

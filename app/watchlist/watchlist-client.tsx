@@ -60,7 +60,7 @@ function PersonalWatchlist({ userId }: { userId: string }) {
     void getWatchlist(userId).then(result => { if (current) setMovies(result); })
       .catch(() => { if (current) setLoadError("Could not load your watchlist."); });
     void getUserRatings(userId).then(ratings => {
-      if (current) setRatedIds(new Set(ratings.filter(item => item.weights.length && Object.keys(item.ratings).length).map(item => String(item.movieId))));
+      if (current) setRatedIds(new Set(ratings.filter(item => item.weights.length && Object.keys(item.ratings).length || item.ratingSource === "letterboxd_import" && item.popscore === 100).map(item => String(item.movieId))));
     }).catch(() => {});
     return () => { current = false; };
   }, [userId, retry]);

@@ -346,6 +346,7 @@ export default function ProfileEditor() {
 
   return (
     <section className="mx-auto max-w-3xl rounded-3xl border border-slate-800 bg-slate-950/90 p-6 shadow-xl shadow-black/30">
+      <Link href="/import/letterboxd" className="mb-6 block rounded-2xl border border-yellow-400/30 bg-yellow-400/10 p-4"><span className="font-black text-yellow-300">Import Movie History →</span><span className="mt-2 block text-sm text-slate-300">Already track your movies? Bring your Letterboxd watched movies, favorites, ratings, diary history, and watchlist to PopScore. Importing is optional.</span></Link>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-sm font-black uppercase tracking-[0.2em] text-yellow-400">

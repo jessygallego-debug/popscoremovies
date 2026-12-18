@@ -102,6 +102,7 @@ async function fetchAllPages<T>(path: string, accessToken?: string) {
 }
 
 function hasCompleteRating(row: CommunityRatingRow) {
+  if (row.rating_source === "letterboxd_import" && Number(row.popscore) === 100) return true;
   return Boolean(
     row.weights?.length && row.ratings && Object.keys(row.ratings).length > 0
   );
