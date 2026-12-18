@@ -4,9 +4,9 @@ Entry points: **My PopFile → Import Movie History**, or the link in **Edit / S
 
 ## Deployment
 
-No production deployment or production database mutation was performed.
+Release update, December 18, 2026: migration `20261218193710_letterboxd_import.sql` was applied to production. Grants, RLS, service RPC access, owner reads, cross-user isolation, anonymous denial, and forbidden client writes/RPCs passed hosted SQL checks inside a rolled-back transaction. Preview database branch creation was declined; local PostgreSQL and HTTP integration tests passed. Application deployment is in progress. The review notes below record the earlier pre-release state.
 
-Apply `supabase/migrations/20261005120534_letterboxd_import.sql` to a Supabase preview database before deploying this code. On December 17, 2026, the connected production project had no preview branches and no applied Letterboxd migration. The migration has been executed and tested against local PostgreSQL (PGlite), including existing PopScore schema and RLS. Hosted Supabase/PostgREST preview verification remains required.
+Apply `supabase/migrations/20261218193710_letterboxd_import.sql` to a Supabase preview database before deploying this code. On December 17, 2026, the connected production project had no preview branches and no applied Letterboxd migration. The migration has been executed and tested against local PostgreSQL (PGlite), including existing PopScore schema and RLS. Hosted Supabase/PostgREST preview verification remains required.
 
 ### December compatibility review
 

@@ -15,7 +15,7 @@ await db.exec(
 for (const file of [
   "supabase/phase1_profiles.sql",
   "supabase/user_movie_watches.sql",
-  "supabase/migrations/20261005120534_letterboxd_import.sql",
+  "supabase/migrations/20261218193710_letterboxd_import.sql",
 ])
   await db.exec(
     readFileSync(file, "utf8").replace(

@@ -24,7 +24,7 @@ await db.exec(
 );
 await db.exec(
   readFileSync(
-    "supabase/migrations/20261005120534_letterboxd_import.sql",
+    "supabase/migrations/20261218193710_letterboxd_import.sql",
     "utf8",
   ),
 );
