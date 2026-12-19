@@ -1,3 +1,16 @@
+// Only suppress an event when the same result set contains its feature film.
+export function withoutDuplicatePremieres<T extends { title: string; release_date?: string | null }>(movies: T[]): T[] {
+  if (!movies.some(movie => /world[\s-]+premi[eè]re/i.test(movie.title))) return movies;
+  const titles = movies.map(movie => movie.title.normalize("NFKC").toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim());
+  const years = movies.map(movie => movie.release_date?.match(/^\d{4}/)?.[0]);
+  const keys = new Set(titles.map((title, i) => years[i] + ":" + title));
+  return movies.filter((_, i) => {
+    const base = titles[i].replace(/ world premi[eè]re$/, "");
+    return !years[i] || base === titles[i] || !keys.has(years[i] + ":" + base);
+  });
+}
+
 export function normalizeMovieSearchText(value: string) {
   return value
     .toLowerCase()

@@ -1,3 +1,4 @@
+import { withoutDuplicatePremieres } from "./movie-search";
 import { matchesStreamingGenre, SUPERHERO_GENRE_FILTER_ID, type MovieSummary, type StreamingOffer } from "./tmdb";
 
 type SearchPage = { results?: MovieSummary[]; total_pages?: number };
@@ -48,7 +49,7 @@ export async function searchStreamingCatalog(
       return null;
     }
   });
-  const matches = verified.filter(movie => movie !== null);
+  const matches = withoutDuplicatePremieres(verified.filter(movie => movie !== null));
   if (candidates.length && failedChecks === candidates.length) throw new Error("Streaming availability unavailable.");
   matches.sort((a, b) => {
     if (sort === "title") return a.title.localeCompare(b.title, "en", { sensitivity: "base" }) || a.id - b.id;

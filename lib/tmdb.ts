@@ -1,5 +1,6 @@
 import {
   getMovieSearchQueries,
+  withoutDuplicatePremieres,
   movieTitleSearchScore,
 } from "@/lib/movie-search";
 import { normalizeMovieRegion } from "@/lib/movie-locale";
@@ -703,10 +704,10 @@ function compareLatestPopular(a: MovieSummary, b: MovieSummary) {
   return releaseTime(b) - releaseTime(a);
 }
 
-function uniqueMovies(movies: MovieSummary[]) {
+function uniqueMovies(movies: MovieSummary[], keepEvents = false) {
   const seenMovieIds = new Set<number>();
 
-  return movies.filter((movie) => {
+  const distinct = movies.filter((movie) => {
     if (seenMovieIds.has(movie.id)) {
       return false;
     }
@@ -714,6 +715,7 @@ function uniqueMovies(movies: MovieSummary[]) {
     seenMovieIds.add(movie.id);
     return true;
   });
+  return keepEvents ? distinct : withoutDuplicatePremieres(distinct);
 }
 
 function compareSearchMatches(query: string) {
@@ -919,7 +921,7 @@ export async function getRecommendationMovies(
     movies.push(...nextMovies);
   }
 
-  return movies.sort(compareLatestPopular).slice(0, requestedLimit);
+  return withoutDuplicatePremieres(movies).sort(compareLatestPopular).slice(0, requestedLimit);
 }
 
 export async function getMovie(id: string, options: TmdbFetchOptions = {}) {
@@ -1127,7 +1129,7 @@ export async function getMatchingMovieCandidates(query: string) {
     if (!data || !Array.isArray(data.results) || typeof data.total_pages !== "number" || !Number.isInteger(data.total_pages)) throw new Error("Movie matching search unavailable.");
     if (data.total_pages > 10) return []; // Too broad: leave for administrator review.
     movies.push(...data.results.filter(movie => movie.adult === false));
-    if (page >= data.total_pages) return uniqueMovies(movies);
+    if (page >= data.total_pages) return uniqueMovies(movies, true);
   }
   throw new Error("Movie matching search incomplete.");
 }

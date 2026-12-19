@@ -1,3 +1,4 @@
+import { withoutDuplicatePremieres } from "@/lib/movie-search";
 import { searchStreamingCatalog } from "@/lib/streaming-search";
 import { groupStreamingProviders, streamingServiceName } from "@/lib/streaming-providers";
 import { applyStreamingGenreFilter, getRecentlyReleasedStreamingMovie, getStreamingMovies, getStreamingProviders, getMovieStreamingCoverage, getStreamingSearchPage, getStreamingRuntimeAndOffers, getStreamingSubscriptionIds, isCustomStreamingGenre, matchesSavedStreamingGenre, matchesStreamingGenre, MOVIE_GENRE_FILTERS, type MovieSummary, type StreamingOffer } from "@/lib/tmdb";
@@ -82,7 +83,7 @@ async function getFeaturedStreamingMovies(
     await collect(broaderCatalog, false);
   }
   if (!catalogAvailable) throw new Error("Streaming catalogs unavailable.");
-  return { movies: [...movies.values()].slice(0, limit), totalPages: 1, availabilityIncomplete };
+  return { movies: withoutDuplicatePremieres([...movies.values()]).slice(0, limit), totalPages: 1, availabilityIncomplete };
 }
 
 export async function GET(request: Request) {
@@ -226,7 +227,7 @@ export async function GET(request: Request) {
     })));
     return Response.json({
       ...result,
-      movies: availability.filter(item => matchesServices(item.providers)).map(item => ({ ...item.movie, streamingProviderIds: item.providers })),
+      movies: withoutDuplicatePremieres(availability.filter(item => matchesServices(item.providers)).map(item => ({ ...item.movie, streamingProviderIds: item.providers }))),
     });
   } catch {
     return Response.json({ error: "Streaming availability is temporarily unavailable. Please try again." }, { status: 503 });
