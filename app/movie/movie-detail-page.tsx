@@ -224,19 +224,19 @@ function WhereToWatchSection({
   region: string;
 }) {
   return (
-    <section id="where-to-watch" aria-labelledby="where-to-watch-title" tabIndex={-1} className="mt-6 max-w-3xl scroll-mt-6 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-      <div>
+    <section id="where-to-watch" aria-labelledby="where-to-watch-title" tabIndex={-1} className="mt-4 w-fit max-w-full scroll-mt-6 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h2 id="where-to-watch-title" className="text-lg font-black text-white">Where to Watch</h2>
-        <p className="mt-1 text-xs font-black uppercase tracking-[0.16em] text-yellow-300">
+        <p className="text-xs font-black uppercase tracking-[0.16em] text-yellow-300">
           {movieRegionLabel(watchProviders?.region ?? region)}
         </p>
       </div>
 
-      <div className="mt-4 divide-y divide-white/10">
+      <div className="mt-2 divide-y divide-white/10">
         {watchProviders?.groups.map((group) => (
-          <div key={group.availability} className="py-4 first:pt-0 last:pb-0">
+          <div key={group.availability} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0">
             <h3 className="text-sm font-black text-gray-200">{group.label}</h3>
-            <div className="mt-2 flex flex-wrap gap-2">
+            <div className="flex min-w-0 flex-1 basis-24 flex-wrap gap-2">
               {group.providers.map((provider) => {
                 const logo = posterUrl(provider.logoPath, "w92");
 
@@ -264,11 +264,6 @@ function WhereToWatchSection({
           </div>
         ))}
       </div>
-      {watchProviders?.link ? (
-        <a href={watchProviders.link} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-yellow-300 underline underline-offset-4">
-          View provider options
-        </a>
-      ) : null}
       {!watchProviders ? (
         <p className="text-sm text-slate-300">No watch providers are currently listed for this country.</p>
       ) : null}
