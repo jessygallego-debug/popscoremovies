@@ -48,7 +48,7 @@ test("first full rating attaches to the most recent dated viewing without creati
   }
 });
 
-test("logging an unrated viewing and deliberate rewatch preserves titles and dates", async ({ page }) => {
+test("rated movie keeps only the rewatch control", async ({ page }) => {
   test.skip(!process.env.PLAYWRIGHT_GUEST_RATING_FIXTURE, "Requires isolated movie catalog");
   await page.addInitScript(() => localStorage.setItem("popscore_supabase_session", JSON.stringify({
     access_token: "journal-ui-fixture", expires_at: Math.floor(Date.now() / 1000) + 3600,
@@ -60,6 +60,11 @@ test("logging an unrated viewing and deliberate rewatch preserves titles and dat
     if (path.endsWith("/profiles")) {
       return route.fulfill({ json: [{ id: "journal-profile", user_id: "journal-owner", username: "journal_fan", favorite_genre: "action", created_at: "2026-01-01T00:00:00Z" }] });
     }
+    if (path.endsWith("/movie_ratings")) {
+      return route.fulfill({ json: [{ id: "rating-1", user_id: "journal-owner", movie_id: "155",
+        movie_title: "The Dark Knight", popscore: 100, rating_source: "letterboxd_import",
+        ratings: {}, weights: [], created_at: "2026-12-10T00:00:00Z" }] });
+    }
     if (path.endsWith("/user_movie_watches")) {
       if (route.request().method() === "GET") return route.fulfill({ json: logs });
       const watch = route.request().postDataJSON();
@@ -70,41 +75,22 @@ test("logging an unrated viewing and deliberate rewatch preserves titles and dat
     return route.fulfill({ json: [] });
   });
   await page.goto("/movies/the-dark-knight-155");
-  const open = page.getByRole("button", { name: "Log viewing" });
-  await open.click();
-  const dialog = page.getByRole("dialog", { name: /Log a viewing of/ });
-  await expect(dialog.getByLabel("Watched date")).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(open).toBeFocused();
-  await open.click();
-  await dialog.getByLabel("Watched date").fill("2026-12-10");
-  await dialog.getByRole("button", { name: "Save viewing" }).click();
-  await expect(page.getByText("Viewing logged.", { exact: true })).toBeVisible();
-  expect(logs[0]).toMatchObject({
-    user_id: "journal-owner", rating_id: null, watched_date: "2026-12-10", watch_type: "first_watch",
-    movie_metadata: { title: "The Dark Knight" },
-  });
-  await open.click();
-  await dialog.getByLabel("This was a rewatch").check();
-  await dialog.getByRole("button", { name: "Save viewing" }).click();
-  await expect(page.getByText("Rewatch logged.", { exact: true })).toBeVisible();
-  expect(logs[1]).toMatchObject({ rating_id: null, watch_type: "rewatch" });
-  expect(logs[1].id).not.toBe(logs[0].id);
-  await page.goto("/profile/journal_fan?activityYear=2026");
-  const journal = page.getByRole("region", { name: "Watch Journal" });
-  await expect(journal.getByRole("heading", { name: "Dec 10, 2026" })).toBeVisible();
-  await expect(journal.getByRole("img", { name: "The Dark Knight poster" }).first()).toBeVisible();
-  await expect(journal.getByText("Rewatch", { exact: true })).toBeVisible();
+  const rewatch = page.getByRole("button", { name: "+ Log Rewatch" });
+  await expect(rewatch).toBeVisible();
+  await expect(page.getByText("Log viewing", { exact: true })).toHaveCount(0);
+  await rewatch.click();
+  await expect(page.getByText("Rewatch added", { exact: true })).toBeVisible();
+  expect(logs).toHaveLength(1);
+  expect(logs[0]).toMatchObject({ user_id: "journal-owner", rating_id: "rating-1", watch_type: "rewatch" });
 });
 
-test("guest notification bell is hidden and logging returns to the film after sign-in", async ({ page }) => {
+test("guest movie page hides notifications and viewing controls", async ({ page }) => {
   test.skip(!process.env.PLAYWRIGHT_GUEST_RATING_FIXTURE, "Requires isolated movie catalog");
   await page.goto("/movies/the-dark-knight-155");
   await expect(page.getByRole("button", { name: /Open notifications/ })).toHaveCount(0);
-  const log = page.getByRole("link", { name: "Log viewing" });
-  await expect(log).toHaveAttribute("href", /returnTo=%2Fmovies%2Fthe-dark-knight-155/);
+  await expect(page.getByText("Log viewing", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "+ Log Rewatch" })).toHaveCount(0);
 });
-
 
 test("Community features one public film ahead of the tabs without showing spoiler copy", async ({ page }) => {
   test.skip(!process.env.PLAYWRIGHT_GUEST_RATING_FIXTURE, "Requires local account fixtures");

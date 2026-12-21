@@ -10,7 +10,6 @@ import BrandHomeLink from "@/app/components/brand-home-link";
 import { MovieDetailsClose } from "@/app/components/scroll-memory";
 import EmojiIcon from "@/app/components/emoji-icon";
 import MoviePosterImage from "@/app/components/movie-poster-image";
-import LogMovieButton from "@/app/components/log-movie-button";
 import MoviePosterViewer from "./movie-poster-viewer";
 import { safeReturnPath } from "@/lib/rating-draft";
 import PopScoreDisplay from "@/app/components/popscore-display";
@@ -492,12 +491,6 @@ export async function MovieDetailPage({
                       trailerTitle={trailer.name}
                     />
                   ) : null}
-                  {movie.release_date && movie.release_date <= new Date().toISOString().slice(0, 10) && (
-                    <LogMovieButton movie={{
-                      movieId: String(movie.id), movieTitle: movie.title, posterPath: movie.poster_path,
-                      runtimeMinutes: movie.runtime, genreNames: filterGenreNames,
-                    }} moviePath={moviePath} className={secondaryAction} />
-                  )}
                   <AddToWatchlistButton
                     movie={{
                       genre: movie.genres[0]?.name,
