@@ -254,6 +254,7 @@ function WhereToWatchSection({
                 ) : (
                   <span
                     key={provider.providerId}
+                    title={provider.providerId < 0 ? "Streaming availability from Movie of the Night" : undefined}
                     className="inline-flex min-h-10 max-w-full items-center break-words rounded-lg border border-white/10 bg-black/35 px-2 text-xs font-bold text-gray-100"
                   >
                     {provider.providerName}

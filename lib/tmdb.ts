@@ -4,6 +4,7 @@ import {
   movieTitleSearchScore,
 } from "@/lib/movie-search";
 import { normalizeMovieRegion } from "@/lib/movie-locale";
+import { secondarySubscriptions } from "@/lib/secondary-subscriptions";
 
 export type MovieSummary = {
   adult?: boolean;
@@ -197,6 +198,7 @@ const WATCH_PROVIDER_GROUPS = [
 }[];
 
 const WATCH_PROVIDER_PLATFORM_ALIASES: Record<string, string> = {
+  "prime video": "amazon",
   "amazon prime video": "amazon",
   "amazon video": "amazon",
   "apple tv plus": "apple tv",
@@ -947,19 +949,20 @@ export async function getMovieWatchProviders(
   }
 
   const region = normalizeMovieRegion(preferredRegion) || "US";
-  const data = await tmdbFetch<TmdbMovieWatchProvidersResponse>(
-    normalizedMovieId === String(IT_1990_POPSCORE_ID)
-      ? `/tv/${IT_1990_TMDB_TV_ID}/watch/providers`
-      : `/movie/${normalizedMovieId}/watch/providers`,
-    { revalidate: TMDB_WATCH_PROVIDER_CACHE_SECONDS }
-  );
-  const regionData = data?.results?.[region];
-
-  if (!regionData) {
-    return null;
-  }
-
-  const groups = movieWatchProviderGroups(regionData);
+  const title = normalizedMovieId === String(IT_1990_POPSCORE_ID)
+    ? `tv/${IT_1990_TMDB_TV_ID}`
+    : `movie/${normalizedMovieId}`;
+  const [data, subscriptions] = await Promise.all([
+    tmdbFetch<TmdbMovieWatchProvidersResponse>(`/${title}/watch/providers`, {
+      revalidate: TMDB_WATCH_PROVIDER_CACHE_SECONDS,
+    }).catch(() => null),
+    secondarySubscriptions(title, region),
+  ]);
+  const regionData = data?.results?.[region] ?? {};
+  const groups = movieWatchProviderGroups({
+    ...regionData,
+    flatrate: [...(regionData.flatrate ?? []), ...subscriptions],
+  });
 
   if (!groups.length) {
     return null;
