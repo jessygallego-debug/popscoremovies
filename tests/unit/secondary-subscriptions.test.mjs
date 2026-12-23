@@ -11,7 +11,10 @@ const hooks = registerHooks({
   },
 });
 const { getMovieWatchProviders } = await import("../../lib/tmdb.ts");
+const { secondarySubscriptions } = await import("../../lib/secondary-subscriptions.ts");
 hooks.deregister();
+process.env.SUPABASE_URL = "https://fixture.invalid";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "fixture";
 
 process.env.TMDB_API_TOKEN = "fixture";
 process.env.MOVIE_OF_THE_NIGHT_API_KEY = "fixture-secondary";
@@ -19,15 +22,38 @@ const prime = { type: "subscription", service: { id: "prime", name: "Prime Video
 const rental = { provider_id: 10, provider_name: "Amazon Video", logo_path: null };
 
 function fixture(t, offers, flatrate = []) {
-  t.mock.method(globalThis, "fetch", async url => {
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (url.endsWith("/claim_streaming_lookup")) {
+      return Response.json(JSON.parse(init.body).p_sparse ? { ticket: "fixture" } : {});
+    }
+    if (url.endsWith("/save_streaming_lookup")) return new Response(null);
     if (url === "https://api.movieofthenight.com/v4/shows/movie/70160") {
       if (!offers) throw new Error("offline");
       return Response.json({ streamingOptions: { us: offers, ca: [prime] } });
     }
     return Response.json({ results: { US: { rent: [rental], flatrate } } });
   });
-  return getMovieWatchProviders("70160", "US");
+  return getMovieWatchProviders("70160", "US", secondarySubscriptions);
 }
+
+test("two distinct subscription platforms skip the external lookup", async t => {
+  const result = await fixture(t, [prime], ["Netflix", "Hulu"].map((provider_name, provider_id) =>
+    ({ provider_name, provider_id, logo_path: null })));
+  assert.equal(result.groups[0].providers.length, 2);
+  assert.equal(fetch.mock.calls.length, 2);
+});
+
+test("cache hits, exhausted quota and database errors never call the provider", async t => {
+  const replies = [{ options: { us: [prime] } }, {}, null];
+  t.mock.method(globalThis, "fetch", async () => {
+    const reply = replies.shift();
+    return reply ? Response.json(reply) : new Response(null, { status: 503 });
+  });
+  assert.equal((await secondarySubscriptions("movie/1", "US", false)).length, 1);
+  assert.deepEqual(await secondarySubscriptions("movie/2", "US", true), []);
+  assert.deepEqual(await secondarySubscriptions("movie/3", "US", true), []);
+  assert.equal(fetch.mock.calls.length, 3);
+});
 
 test("adds Prime once alongside an Amazon rental", async t => {
   const result = await fixture(t, [prime, prime]);

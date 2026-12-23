@@ -4,7 +4,7 @@ import {
   movieTitleSearchScore,
 } from "@/lib/movie-search";
 import { normalizeMovieRegion } from "@/lib/movie-locale";
-import { secondarySubscriptions } from "@/lib/secondary-subscriptions";
+import type { secondarySubscriptions } from "@/lib/secondary-subscriptions";
 
 export type MovieSummary = {
   adult?: boolean;
@@ -940,7 +940,8 @@ export async function getMovie(id: string, options: TmdbFetchOptions = {}) {
 
 export async function getMovieWatchProviders(
   movieId: string,
-  preferredRegion = "US"
+  preferredRegion: string,
+  supplement: typeof secondarySubscriptions
 ): Promise<MovieWatchProviders | null> {
   const normalizedMovieId = movieId.trim();
 
@@ -952,13 +953,13 @@ export async function getMovieWatchProviders(
   const title = normalizedMovieId === String(IT_1990_POPSCORE_ID)
     ? `tv/${IT_1990_TMDB_TV_ID}`
     : `movie/${normalizedMovieId}`;
-  const [data, subscriptions] = await Promise.all([
-    tmdbFetch<TmdbMovieWatchProvidersResponse>(`/${title}/watch/providers`, {
-      revalidate: TMDB_WATCH_PROVIDER_CACHE_SECONDS,
-    }).catch(() => null),
-    secondarySubscriptions(title, region),
-  ]);
+  const data = await tmdbFetch<TmdbMovieWatchProvidersResponse>(`/${title}/watch/providers`, {
+    revalidate: TMDB_WATCH_PROVIDER_CACHE_SECONDS,
+  }).catch(() => null);
   const regionData = data?.results?.[region] ?? {};
+  const platforms = new Set(regionData.flatrate?.map(p => watchProviderPlatformKey(p.provider_name)));
+  // Reuse cached results for everyone, only spend quota on sparse listings.
+  const subscriptions = await supplement(title, region, platforms.size < 2);
   const groups = movieWatchProviderGroups({
     ...regionData,
     flatrate: [...(regionData.flatrate ?? []), ...subscriptions],

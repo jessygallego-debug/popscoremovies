@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { secondarySubscriptions } from "@/lib/secondary-subscriptions";
 import { cookies, headers } from "next/headers";
 import { MOVIE_REGION_COOKIE, resolveMovieRegion } from "@/lib/movie-region";
 import Image from "next/image";
@@ -338,7 +339,7 @@ export async function MovieDetailPage({
   )}`;
   const trailer = getTrailer(movie);
   const watchRegion = resolveMovieRegion(requestHeaders, queryParams.region || cookieStore.get(MOVIE_REGION_COOKIE)?.value || queryParams.preferredRegion);
-  const watchProviders = await getMovieWatchProviders(String(movie.id), watchRegion).catch(() => null);
+  const watchProviders = await getMovieWatchProviders(String(movie.id), watchRegion, secondarySubscriptions).catch(() => null);
   const secondaryAction = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-yellow-400/50 bg-black/60 px-2.5 py-2 text-sm md:px-3 font-bold text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10";
   const overview = movie.overview || "No overview is available for this movie.";
   const preview = overview.length > 150 ? overview.slice(0, 151).replace(/\s+\S*$/, "") : overview;
