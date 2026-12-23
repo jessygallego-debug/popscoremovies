@@ -78,3 +78,23 @@ test("keeps TMDB offers during an outage", async t => {
   const result = await fixture(t, null);
   assert.equal(result.groups[0].providers[0].providerId, 10);
 });
+
+test("only same-origin browser actions pass the streaming guard", async () => {
+  const { allowStreamingCheck } = await import("../../lib/streaming-interaction.ts");
+  const headers = new Headers({
+    "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty",
+    "user-agent": "Mozilla/5.0 Chrome/132", origin: "https://www.popscoremovies.com",
+    "next-action": "fixture",
+  });
+  assert.ok(allowStreamingCheck(headers));
+  for (const [name, value] of [
+    ["sec-fetch-site", "cross-site"], ["sec-fetch-dest", "document"],
+    ["purpose", "prefetch"], ["next-action", ""], ["origin", ""],
+    ...["bingbot", "SERankingBacklinksBot", "Meta-ExternalAgent", "HeadlessChrome",
+      "facebookexternalhit", "Googlebot"].map(agent => ["user-agent", "Mozilla/5.0 " + agent]),
+  ]) {
+    const blocked = new Headers(headers);
+    blocked.set(name, value);
+    assert.equal(allowStreamingCheck(blocked), false);
+  }
+});

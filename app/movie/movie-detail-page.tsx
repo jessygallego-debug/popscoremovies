@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { secondarySubscriptions } from "@/lib/secondary-subscriptions";
+import { allowStreamingCheck } from "@/lib/streaming-interaction";
+import CheckServices from "./check-services";
 import { cookies, headers } from "next/headers";
 import { MOVIE_REGION_COOKIE, resolveMovieRegion } from "@/lib/movie-region";
 import Image from "next/image";
@@ -220,10 +222,25 @@ function formatFanReviewDate(value: string) {
 function WhereToWatchSection({
   watchProviders,
   region,
+  lookupId,
 }: {
   watchProviders: MovieWatchProviders | null;
   region: string;
+  lookupId: string | null;
 }) {
+  // Bind the title and region to the rendered page, never to submitted IDs.
+  async function checkAction() {
+    "use server";
+    if (!lookupId || !allowStreamingCheck(await headers())) return null;
+    let available = false;
+    const listings = await getMovieWatchProviders(lookupId, region, (title, country, sparse) =>
+      secondarySubscriptions(title, country, sparse, () => { available = true; })
+    );
+    if (!available) return null;
+    return listings?.groups.flatMap(group =>
+      group.providers.filter(p => p.providerId < 0).map(p => p.providerName)
+    ) ?? [];
+  }
   return (
     <section id="where-to-watch" aria-labelledby="where-to-watch-title" tabIndex={-1} className="mt-4 w-fit max-w-full scroll-mt-6 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -269,6 +286,7 @@ function WhereToWatchSection({
       {!watchProviders ? (
         <p className="text-sm text-slate-300">No watch providers are currently listed for this country.</p>
       ) : null}
+      {lookupId && <CheckServices key={lookupId + region} checkAction={checkAction} />}
     </section>
   );
 }
@@ -340,8 +358,12 @@ export async function MovieDetailPage({
   const trailer = getTrailer(movie);
   const watchRegion = resolveMovieRegion(requestHeaders, queryParams.region || cookieStore.get(MOVIE_REGION_COOKIE)?.value || queryParams.preferredRegion);
   // Rendering, prefetching and crawling must never spend secondary API quota.
+  let canCheck = false;
   const watchProviders = await getMovieWatchProviders(
-    String(movie.id), watchRegion, (title, region) => secondarySubscriptions(title, region, false)
+    String(movie.id), watchRegion, (title, region, sparse) => {
+      canCheck = sparse && Boolean(process.env.MOVIE_OF_THE_NIGHT_API_KEY);
+      return secondarySubscriptions(title, region, false, () => { canCheck = false; });
+    }
   ).catch(() => null);
   const secondaryAction = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-yellow-400/50 bg-black/60 px-2.5 py-2 text-sm md:px-3 font-bold text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10";
   const overview = movie.overview || "No overview is available for this movie.";
@@ -529,7 +551,8 @@ export async function MovieDetailPage({
                 </>
               )}
 
-              <WhereToWatchSection watchProviders={watchProviders} region={watchRegion} />
+              <WhereToWatchSection watchProviders={watchProviders} region={watchRegion}
+                lookupId={canCheck ? String(movie.id) : null} />
 
               {mainActors.length > 0 || directors.length > 0 ? (
                 <div className="mt-8 grid gap-5 text-gray-200 sm:grid-cols-2">

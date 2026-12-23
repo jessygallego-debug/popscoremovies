@@ -65,11 +65,15 @@ async function catalog(title: string, sparse: boolean, key: string) {
   return compact;
 }
 
-export async function secondarySubscriptions(title: string, region: string, sparse: boolean) {
+export async function secondarySubscriptions(
+  title: string, region: string, sparse: boolean, onCatalog?: () => void
+) {
   const key = process.env.MOVIE_OF_THE_NIGHT_API_KEY?.trim();
   if (!key) return [];
   try {
-    const offers = (await catalog(title, sparse, key))?.[region.toLowerCase()];
+    const data = await catalog(title, sparse, key);
+    if (data) onCatalog?.();
+    const offers = data?.[region.toLowerCase()];
     if (!Array.isArray(offers)) return [];
 
     const now = Date.now() / 1000;
