@@ -4,7 +4,7 @@ export type YearlyMovieActivity = {
   averagePopScore: number | null;
   biggestMonth: { count: number; month: number } | null;
   estimatedMinutes: number;
-  highestRatedMovie: UserMovieRating | null;
+  movieOfTheYear: UserMovieRating | null;
   monthlyCounts: number[];
   mostRewatchedMovie: { count: number; movieId: string; title: string } | null;
   topGenre: string | null;
@@ -76,12 +76,21 @@ export function getYearlyMovieActivity({
     });
   });
 
+  function selectionScore(rating: UserMovieRating) {
+    const rewatches = (movieCounts.get(rating.movieId) ?? 1) - 1;
+    return rating.popscore + 2 * Math.min(rewatches, 3);
+  }
+
   const watchedRatings = Array.from(movieCounts.keys())
     .flatMap((movieId) => {
       const rating = ratingsByMovie.get(movieId);
       return rating ? [rating] : [];
     })
-    .sort((a, b) => b.popscore - a.popscore || a.movieTitle.localeCompare(b.movieTitle));
+    .sort((a, b) =>
+      selectionScore(b) - selectionScore(a) ||
+      b.popscore - a.popscore ||
+      a.movieTitle.localeCompare(b.movieTitle)
+    );
   const mostRewatchedEntry = Array.from(movieCounts.entries())
     .filter(([, count]) => count > 1)
     .sort(([movieA, countA], [movieB, countB]) =>
@@ -105,7 +114,7 @@ export function getYearlyMovieActivity({
         ? { count: biggestMonthCount, month: biggestMonthIndex + 1 }
         : null,
     estimatedMinutes,
-    highestRatedMovie: watchedRatings[0] ?? null,
+    movieOfTheYear: watchedRatings[0] ?? null,
     monthlyCounts,
     mostRewatchedMovie: mostRewatchedEntry
       ? {

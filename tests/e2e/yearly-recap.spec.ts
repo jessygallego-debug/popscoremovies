@@ -6,7 +6,7 @@ const activity: YearlyMovieActivity = {
   averagePopScore: 84,
   biggestMonth: { count: 5, month: 7 },
   estimatedMinutes: 1440,
-  highestRatedMovie: {
+  movieOfTheYear: {
     created_at: "2026-07-01T00:00:00Z", genre: "Drama", genreNames: ["Drama"], id: "rating-1", movieId: "101", movieTitle: "The Great Movie", popscore: 96, posterPath: null, ratingSource: null, ratings: {}, releaseDate: null, reviewComment: null, updated_at: "2026-07-01T00:00:00Z", user_id: "user-1", weights: [],
   },
   monthlyCounts: [0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0],
@@ -23,7 +23,7 @@ test("annual recap email summarizes and links to shareable activity", () => {
   const email = renderYearlyRecapEmail({ activity, profileUrl: "https://popscoremovies.com/profile/moviefan?tab=stats&activityYear=2026#movie-activity", unsubscribeUrl: "https://popscoremovies.com/unsubscribe/yearly-recap?token=test", username: "moviefan" });
   expect(email.subject).toBe("🍿 Your 2026 PopScore Movie Recap");
   expect(email.text).toContain("Movies watched: 12");
-  expect(email.text).toContain("Highest rated: The Great Movie · 96%");
+  expect(email.text).toContain("Your Movie of the Year: The Great Movie · 96%");
   expect(email.html).toContain("View &amp; Share My Activity");
   expect(email.html).toContain("activityYear=2026");
   expect(email.html).toContain("Unsubscribe from annual recaps");

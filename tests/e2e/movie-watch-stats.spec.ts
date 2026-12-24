@@ -110,3 +110,19 @@ test("normal ratings count today while onboarding and imports remain historical"
   expect(watchTypeForRatingSource("bulk")).toBe("historical");
   expect(watchTypeForRatingSource("imported")).toBe("imported");
 });
+
+test("movie of the year rewards repeat watches without changing PopScore", () => {
+  const pick = (score: number, repeats: number) => getYearlyMovieActivity({
+    year: 2026,
+    ratings: [
+      rating({ genre: "Drama", id: "1", movieId: "1", title: "Z", popscore: 100 }),
+      rating({ genre: "Drama", id: "2", movieId: "2", title: "A", popscore: score }),
+    ],
+    watches: ["1", "2", ...Array(repeats).fill("2")].map((movieId, i) =>
+      watch({ date: "2026-01-0" + (i + 1), id: String(i), movieId, runtime: 90, type: i < 2 ? "first_watch" : "rewatch" })
+    ),
+  }).movieOfTheYear;
+  expect(pick(97, 2)?.popscore).toBe(97);
+  expect(pick(98, 1)?.movieId).toBe("1");
+  expect(pick(93, 5)?.movieId).toBe("1");
+});

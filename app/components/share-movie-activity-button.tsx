@@ -91,14 +91,14 @@ export default function ShareMovieActivityButton({
 
     context.fillStyle = "#94a3b8";
     context.font = "800 20px Arial, sans-serif";
-    context.fillText("HIGHEST RATED", 96, 990);
+    context.fillText("YOUR MOVIE OF THE YEAR", 96, 990);
     context.fillStyle = "#ffffff";
     context.font = "900 35px Arial, sans-serif";
-    const highest = activity.highestRatedMovie;
-    const highestLabel = highest
-      ? `${highest.movieTitle.slice(0, 32)}${highest.movieTitle.length > 32 ? "…" : ""}  ${Math.round(highest.popscore)}%`
+    const winner = activity.movieOfTheYear;
+    const winnerLabel = winner
+      ? `${winner.movieTitle.slice(0, 32)}${winner.movieTitle.length > 32 ? "…" : ""}  ${Math.round(winner.popscore)}%`
       : "Still waiting for a rating";
-    context.fillText(highestLabel, 96, 1040);
+    context.fillText(winnerLabel, 96, 1040);
     context.fillStyle = "#facc15";
     context.font = "900 29px Arial, sans-serif";
     context.textAlign = "center";

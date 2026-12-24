@@ -155,7 +155,7 @@ export default function YearlyMovieActivity({
             {knownRuntimes < activity.totalWatches && <p className="mt-2 text-xs text-slate-400">Screen time uses runtimes for {knownRuntimes} of {activity.totalWatches} viewings.</p>}
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
               <ActivityMetric label="Top Genre" value={activity.topGenre ? genreLabelForKey(activity.topGenre) : "—"} />
-              <ActivityMetric label="Highest Rated Movie" value={activity.highestRatedMovie?.movieTitle ?? "—"} />
+              <ActivityMetric label="Your Movie of the Year" value={activity.movieOfTheYear?.movieTitle ?? "—"} />
               <ActivityMetric label="Biggest Movie Month" value={activity.biggestMonth ? MONTHS[activity.biggestMonth.month - 1] : "—"} />
               <ActivityMetric label="Rewatches" value={activity.rewatches} />
               {activity.uniqueMovies !== activity.totalWatches ? <ActivityMetric label="Unique Movies" value={activity.uniqueMovies} /> : null}
