@@ -97,7 +97,7 @@ export default function ShareMovieActivityButton({
     const winner = activity.movieOfTheYear;
     const winnerLabel = winner
       ? `${winner.movieTitle.slice(0, 32)}${winner.movieTitle.length > 32 ? "…" : ""}  ${Math.round(winner.popscore)}%`
-      : "Still waiting for a rating";
+      : "No rated releases for this year";
     context.fillText(winnerLabel, 96, 1040);
     context.fillStyle = "#facc15";
     context.font = "900 29px Arial, sans-serif";

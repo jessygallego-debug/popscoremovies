@@ -52,6 +52,7 @@ export function getYearlyMovieActivity({
     );
   const ratingsByMovie = new Map(ratings.map((rating) => [rating.movieId, rating]));
   const monthlyCounts = Array.from({ length: 12 }, () => 0);
+  const rewatchCounts = new Map<string, number>();
   const movieCounts = new Map<string, number>();
   const genreCounts = new Map<string, number>();
   let estimatedMinutes = 0;
@@ -62,6 +63,9 @@ export function getYearlyMovieActivity({
     const month = Number(watch.watchedDate?.slice(5, 7));
 
     if (month >= 1 && month <= 12) monthlyCounts[month - 1] += 1;
+    if (watch.watchType === "rewatch") {
+      rewatchCounts.set(watch.movieId, (rewatchCounts.get(watch.movieId) ?? 0) + 1);
+    }
     movieCounts.set(watch.movieId, (movieCounts.get(watch.movieId) ?? 0) + 1);
     if (watch.runtimeMinutes) estimatedMinutes += watch.runtimeMinutes;
 
@@ -76,19 +80,16 @@ export function getYearlyMovieActivity({
     });
   });
 
-  function selectionScore(rating: UserMovieRating) {
-    const rewatches = (movieCounts.get(rating.movieId) ?? 1) - 1;
-    return rating.popscore + 2 * Math.min(rewatches, 3);
-  }
-
   const watchedRatings = Array.from(movieCounts.keys())
     .flatMap((movieId) => {
       const rating = ratingsByMovie.get(movieId);
-      return rating ? [rating] : [];
+      if (rating?.releaseDate?.slice(0, 4) !== String(year)) return [];
+      if (ratingGenres(rating).some((genre) => genre.trim().toLowerCase() === "documentary")) return [];
+      return [rating];
     })
     .sort((a, b) =>
-      selectionScore(b) - selectionScore(a) ||
       b.popscore - a.popscore ||
+      (rewatchCounts.get(b.movieId) ?? 0) - (rewatchCounts.get(a.movieId) ?? 0) ||
       a.movieTitle.localeCompare(b.movieTitle)
     );
   const mostRewatchedEntry = Array.from(movieCounts.entries())

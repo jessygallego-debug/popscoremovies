@@ -111,18 +111,25 @@ test("normal ratings count today while onboarding and imports remain historical"
   expect(watchTypeForRatingSource("imported")).toBe("imported");
 });
 
-test("movie of the year rewards repeat watches without changing PopScore", () => {
-  const pick = (score: number, repeats: number) => getYearlyMovieActivity({
-    year: 2026,
-    ratings: [
-      rating({ genre: "Drama", id: "1", movieId: "1", title: "Z", popscore: 100 }),
-      rating({ genre: "Drama", id: "2", movieId: "2", title: "A", popscore: score }),
-    ],
-    watches: ["1", "2", ...Array(repeats).fill("2")].map((movieId, i) =>
-      watch({ date: "2026-01-0" + (i + 1), id: String(i), movieId, runtime: 90, type: i < 2 ? "first_watch" : "rewatch" })
-    ),
-  }).movieOfTheYear;
-  expect(pick(97, 2)?.popscore).toBe(97);
-  expect(pick(98, 1)?.movieId).toBe("1");
-  expect(pick(93, 5)?.movieId).toBe("1");
+test("movie of the year requires a matching release and uses rewatches only for ties", () => {
+  const entry = (id: string, popscore: number, releaseDate: string | null) => ({
+    ...rating({ genre: "Drama", id, movieId: id, title: id, popscore }),
+    releaseDate,
+  });
+  const watches = ["A", "Z", "Old", "Unknown"].map((movieId) =>
+    watch({ date: "2026-08-01", id: movieId, movieId, runtime: 90,
+      type: movieId === "Z" ? "rewatch" : "first_watch" })
+  );
+  const pick = (ratings: UserMovieRating[]) =>
+    getYearlyMovieActivity({ year: 2026, ratings, watches }).movieOfTheYear?.movieId;
+  const excluded = [entry("Old", 100, "1994-12-16"), entry("Unknown", 100, null),
+    entry("Unwatched", 100, "2026-01-01")];
+  const top = entry("A", 98, "2026-06-25");
+  expect(pick(excluded)).toBeUndefined();
+  const doc = entry("Z", 100, "2026-03-01");
+  expect(pick([top, { ...doc, genre: "documentary" }])).toBe("A");
+  expect(pick([top, { ...doc, genreNames: ["Drama", "Documentary"] }])).toBe("A");
+  expect(pick([{ ...doc, genre: "Documentary" }])).toBeUndefined();
+  expect(pick([...excluded, top, entry("Z", 97, "2026-01-01")])).toBe("A");
+  expect(pick([top, entry("Z", 98, "2026-01-01")])).toBe("Z");
 });
