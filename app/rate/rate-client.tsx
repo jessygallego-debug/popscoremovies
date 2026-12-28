@@ -675,17 +675,10 @@ export default function RateClient({
                 {showReview ? "Hide review" : "Add an optional review"}
               </button>
             )}
-            {showReview && !hasSubmittedScore && <div className="mt-3 rounded-xl border border-yellow-400/30 bg-black/40 p-3 shadow-inner shadow-yellow-400/10">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-bold text-gray-300">
-                  What stood out about this movie? (Optional)
-                </p>
-                <span className="text-xs font-bold text-gray-400">
-                  {reviewComment.length} / {REVIEW_COMMENT_MAX_LENGTH} characters
-                </span>
-              </div>
+            {showReview && !hasSubmittedScore && <div className="mt-1">
               <textarea
-                aria-label="Optional review"
+                aria-label="Movie review"
+                aria-describedby="review-guidance"
                 disabled={isSaving}
                 value={reviewComment}
                 maxLength={REVIEW_COMMENT_MAX_LENGTH}
@@ -694,11 +687,14 @@ export default function RateClient({
                   setReviewCommentError("");
                   setSubmitMessage("");
                 }}
-                placeholder="Share your thoughts..."
-                className="mt-2 min-h-20 w-full resize-y rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm font-bold leading-5 text-white outline-none transition placeholder:text-gray-500 focus:border-yellow-400/60 focus:bg-yellow-400/5 focus:shadow-[0_0_22px_rgba(250,204,21,0.18)]"
+                placeholder="What stood out about this movie?"
+                className="block min-h-20 w-full resize-y rounded-xl border border-yellow-400/30 bg-black/40 p-3 text-sm font-bold leading-5 text-white outline-none transition placeholder:text-gray-300 focus:border-yellow-400/60 focus:bg-yellow-400/5 focus:shadow-[0_0_22px_rgba(250,204,21,0.18)]"
               />
-              <p className="mt-1.5 text-xs font-bold text-gray-400">
-                Please keep comments respectful and spoiler-free.
+              <p id="review-guidance" className="mt-1 flex justify-between gap-2 text-xs font-bold text-gray-400">
+                <span>Keep it respectful and spoiler-free.</span>
+                <span className="whitespace-nowrap">
+                  {reviewComment.length}/{REVIEW_COMMENT_MAX_LENGTH}<span className="sr-only"> characters</span>
+                </span>
               </p>
               {reviewCommentError ? (
                 <p className="mt-2 text-sm font-black text-yellow-200">
