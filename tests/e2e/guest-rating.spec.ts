@@ -334,24 +334,12 @@ test("Watchlist filters require matching dates and known runtimes",async({page,c
  await expect(short).toBeVisible();await expect(future).toHaveCount(0);await expect(long).toHaveCount(0);
 });
 
-test("annual goal counts unique dated titles and monthly reminders are opt-in",async({page,context})=>{
- await mockAccount(context);
- await page.addInitScript(()=>localStorage.setItem("popscore_supabase_session",JSON.stringify({access_token:"fixture-token"})));
- const date=new Date();
- const first=(offset:number)=>new Date(date.getFullYear(),date.getMonth()+offset,1,12).toISOString().slice(0,10);
- await page.route("**/rest/v1/user_movie_watches?*",route=>route.fulfill({json:[{movie_id:"155",watched_date:first(0)},{movie_id:"155",watched_date:first(0)},{movie_id:"155",watched_date:first(-1)}]}));
- await page.goto("/");
- await expect(page.getByText(/1 unique film watched/)).toBeVisible();
- const reminder=page.getByRole("link",{name:/recap is ready/});
- await expect(reminder).toHaveCount(0);
- await page.getByText("Annual goal & reminders").click();
- await page.getByLabel(/Unique films to watch in/).fill("10");
- await page.getByLabel(/Show a monthly recap reminder/).check();
- await page.getByRole("button",{name:"Save preferences"}).click();
- await expect(page.getByText(/1 of 10 unique films watched/)).toBeVisible();
- await expect(reminder).toBeVisible();
- await page.getByRole("button",{name:"Dismiss",exact:true}).click();
- await page.reload();
- await expect(page.getByText(/1 of 10 unique films watched/)).toBeVisible();
- await expect(reminder).toHaveCount(0);
+test("signed-in homepage omits recap and discovery shortcuts",async({page,context})=>{
+  await mockAccount(context);
+  await page.addInitScript(()=>localStorage.setItem("popscore_supabase_session",JSON.stringify({access_token:"fixture-token"})));
+  await page.goto("/");
+  await expect(page.getByRole("button",{name:"Rate a movie you know"})).toHaveCount(0);
+  await expect(page.locator("#movie-dna-example, nav[aria-label='Discover movies']")).toHaveCount(0);
+  await expect(page.getByText(/monthly recap reminder|unique films? watched/i)).toHaveCount(0);
+  await expect(page.getByRole("link",{name:"Support",exact:true})).toHaveAttribute("href","/help#support");
 });

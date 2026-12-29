@@ -120,18 +120,14 @@ test("spotlight uses actual genre-question evidence and ignores incomplete and i
   expect(getMovieDnaSpotlight(calculateMovieDna([...imported, incomplete, ...ratings.slice(6)]))).toBeNull();
 });
 
-test("public Movie DNA example starts the guest rating flow", async ({ page }) => {
+test("guest homepage omits recap and discovery shortcuts", async ({ page }) => {
   test.skip(!process.env.PLAYWRIGHT_GUEST_RATING_FIXTURE, "Requires the isolated movie catalog");
   await page.goto("/");
-  const example = page.getByRole("region", { name: "Illustrative PopFile" });
-  await expect(example.getByText(/Illustrative ratings/)).toBeVisible();
-  await expect(example.getByRole("link", { name: "The Dark Knight (2008)" })).toHaveAttribute("href", /the-dark-knight-155/);
-  await expect(example.getByRole("link", { name: "Rate a movie", exact: true })).toHaveAttribute("href", /movie=155/);
-  await example.getByRole("link", { name: "The Dark Knight (2008)" }).click();
-  await expect(page).toHaveURL(/the-dark-knight-155/);
-  await page.getByRole("link", { name: "Rate This Movie" }).click();
-  await expect(page).toHaveURL(url => url.pathname === "/rate" && url.searchParams.get("movie") === "155");
-  await expect(page.getByRole("heading", { name: "Rate This Movie" })).toBeVisible();
+  await page.getByRole("button",{name:"Rate a movie you know"}).click();
+  await expect(page.locator('#rate-movie-search input[name="query"]')).toBeFocused();
+  await expect(page.locator("#movie-dna-example, nav[aria-label='Discover movies']")).toHaveCount(0);
+  await expect(page.getByText(/monthly recap reminder|unique films? watched/i)).toHaveCount(0);
+  await expect(page.getByRole("link",{name:"Support",exact:true})).toHaveAttribute("href","/help#support");
 });
 
 function dnaFor(story: number, acting: number, rewatch: number) {
@@ -528,16 +524,13 @@ test("monthly card wraps its linked poster and title on desktop and mobile", asy
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await link.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
-  for(const [format,height] of [["portrait",1350],["Story",1920]] as const){
-    const ready=page.waitForEvent("download");
-    await card.getByRole("button",{name:"Download "+format}).click();
-    const file=await ready;
-    const path=join(process.cwd(),"artifacts",file.suggestedFilename());
-    await file.saveAs(path);
-    const bytes=readFileSync(path);
-    expect(bytes.readUInt32BE(16)).toBe(1080);
-    expect(bytes.readUInt32BE(20)).toBe(height);
-  }
+  await expect(card.getByRole("button",{name:"Share recap"})).toBeVisible();
+  await expect(card.getByText(/Download portrait|Download Story|Include my top movie/i)).toHaveCount(0);
+  const summary = card.locator("summary").filter({hasText:"Explore monthly ratings"});
+  await summary.click();
+  await expect(card.locator("details a").filter({hasText:title})).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await summary.press("Enter");
   await link.locator("img").click();
   await expect(page).toHaveURL(/-155$/);
 });

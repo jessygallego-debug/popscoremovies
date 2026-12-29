@@ -91,11 +91,29 @@ function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionP
             <p className="mt-2 text-sm text-slate-300"><strong className="text-white">{mostWatchedGenre.name}</strong> · <strong className="text-yellow-300">{mostWatchedGenre.count} {mostWatchedGenre.count === 1 ? "movie" : "movies"} watched</strong></p>
           </div>}
         </div>
-        <p className="mt-3 text-sm text-slate-300">Viewings use recorded watch dates. Unknown dates and missing runtimes are omitted from their totals. Scores use the original rating month and exclude imports.</p>
+        <p className="my-3 text-sm text-slate-300">Viewings use recorded watch dates. Unknown dates and missing runtimes are omitted from their totals. Scores use the original rating month and exclude imports.</p>
         {!events.length && !ranked.length ? <p>No recorded activity this month.</p> : <>
-          <details><summary className="cursor-pointer py-3">Explore monthly ratings ({ranked.length})</summary>
-            {ranked.map(r=><Link className="block break-words py-3 text-yellow-300" key={r.id} href={movieHref({id:r.movieId,title:r.movieTitle})}>{r.movieTitle} · {r.popscore}%</Link>)}
-          </details>
+          {ranked.length > 0 && (
+            <details key={selected} className="group/ratings my-4 rounded-2xl border border-white/10 bg-slate-950/40">
+              <summary className="flex cursor-pointer list-none items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold hover:bg-white/5 focus-visible:outline-yellow-300 [&::-webkit-details-marker]:hidden">
+                Explore monthly ratings
+                <span className="ml-auto rounded-full bg-white/10 px-2.5 py-1 text-xs tabular-nums">{ranked.length}</span>
+                <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 shrink-0 text-yellow-300 motion-safe:transition-transform group-open/ratings:rotate-180">
+                  <path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </summary>
+              <ul className="mx-4 divide-y divide-white/10 border-t border-white/10">
+                {ranked.map(r => (
+                  <li key={r.id}>
+                    <Link className="flex min-h-12 items-center justify-between gap-4 py-3 text-sm hover:text-yellow-300 focus-visible:outline-yellow-300" href={movieHref({id:r.movieId,title:r.movieTitle})}>
+                      <span className="min-w-0 break-words">{r.movieTitle}</span>
+                      <strong className="shrink-0 tabular-nums text-yellow-300">{r.popscore}%</strong>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           {isOwnProfile&&<RecapActions key={selected} data={{month:selected,count:unique,viewings:events.length,minutes,average,genre:mostWatchedGenre?.name,top:topMovie}}/>}
         </>}
     </section>

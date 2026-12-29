@@ -1,10 +1,7 @@
 "use client";
-import {track} from "@vercel/analytics";
 
-import Link from "next/link";
 import localFont from "next/font/local";
 import { useEffect, useState, type ReactNode } from "react";
-import JournalSummary from "./journal-summary";
 import HomeMovieCard, { type HomeScore } from "@/app/components/home-movie-card";
 import { HomeShelf } from "@/app/components/home-shelf";
 import { HomeExtras } from "@/app/components/home-extras";
@@ -21,7 +18,6 @@ const heroFont = localFont({ src: "../../public/fonts/manrope-extrabold.ttf", we
 
 
 
-const outline = "inline-flex min-h-11 items-center justify-center rounded-full border border-white/20 px-5 text-sm font-bold hover:border-yellow-400 hover:text-yellow-300";
 
 function GenreNavigation({ active, query, search, topRated, totals }: { active?: string; query: string; search?: ReactNode; topRated: boolean; totals?: ReactNode }) {
   return (
@@ -56,11 +52,11 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
   upcoming: MovieSummary[];
   totals?: ReactNode;
 }) {
-  const { user, profile, isLoading } = usePopFile();
+  const { user, isLoading } = usePopFile();
   const userId = user?.id;
   const [reverse,setReverse]=useState(false);
   const [seen,setSeen]=useState<{owner:string;ids:Set<string>}>();
-  const [ratingHistory, setRatingHistory] = useState<{ userId: string; ids: Set<string>; ratings:Awaited<ReturnType<typeof getUserRatings>> }>();
+  const [ratingHistory, setRatingHistory] = useState<{ userId: string; ids: Set<string> }>();
   useEffect(() => {
     if (!userId) return;
     let current = true;
@@ -68,7 +64,7 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
       if (!userId) return;
       if(collectionId) void getUserMovieWatches(userId).then(rows=>{if(current)setSeen({owner:userId,ids:new Set(rows.map(row=>String(row.movieId)))})}).catch(()=>{});
       void getUserRatings(userId).then(ratings => {
-        if (current) setRatingHistory({ userId, ratings, ids: new Set(ratings.map(rating => String(rating.movieId))) });
+        if (current) setRatingHistory({ userId, ids: new Set(ratings.map(rating => String(rating.movieId))) });
       }).catch(() => {});
     }
     update();
@@ -100,26 +96,11 @@ export default function HomeDiscovery({ activeGenreId, collectionId, collectionN
           <p className="mx-auto mt-3 max-w-[38rem] text-sm leading-relaxed text-slate-300 sm:text-lg">Answer questions tailored to the genre. See your score free, no sign-in needed.</p>
           <div className="mt-5 flex flex-wrap justify-center gap-3">
             <button type="button" onClick={() => document.querySelector<HTMLInputElement>('#rate-movie-search input[name="query"]')?.focus()} className="inline-flex min-h-11 items-center justify-center rounded-full bg-yellow-400 px-5 text-sm font-extrabold text-slate-950 hover:bg-yellow-300">Rate a movie you know</button>
-            <Link href="/streaming?view=tonight" className={outline}>What should I watch tonight?</Link>
           </div>
         </>}
         {!searchWithGenres && <div id="rate-movie-search" className={showMarketing ? "mx-auto mt-5 max-w-xl text-left" : ""}>{search}</div>}
       </section>
 
-      {showMarketing && <section id="movie-dna-example" aria-label="Illustrative PopFile" className="mx-auto mb-5 max-w-3xl rounded-2xl border border-white/10 bg-slate-900 p-4">
-        <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Example PopFile · Illustrative ratings</p>
-        <div className="mt-2 flex flex-wrap justify-between gap-2 text-sm"><span>Personal score · <strong>84%</strong></span><span>June journal · <strong>6 movies</strong></span><span>Highest average · <strong>Action</strong></span></div>
-        <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm font-bold">
-          <Link className="inline-flex min-h-11 items-center" href="/movies/the-dark-knight-155?returnTo=%2F%23movie-dna-example">The Dark Knight (2008)</Link>
-          <Link className="inline-flex min-h-11 items-center text-yellow-300" href="/rate?movie=155&from=home&returnTo=%2F%23movie-dna-example">Rate a movie</Link>
-        </div>
-      </section>}
-      {curated && userId && profile?.user_id===userId && ratingHistory?.userId===userId && <JournalSummary key={userId} owner={userId} username={profile.username} ratings={ratingHistory.ratings}/>}
-      {curated && <nav aria-label="Discover movies" className="mb-4 flex flex-wrap justify-center gap-2">
-        <Link className={outline} href="/discover" onClick={()=>track("movie_match_opened")}>Movie Match</Link>
-        <Link className={outline} href="/streaming">Streaming Picks</Link>
-        <Link className={outline} href="/streaming?view=tonight" onClick={()=>track("tonight_opened")}>Tonight</Link>
-      </nav>}
       <div id="trending" className={searchWithGenres ? "scroll-mt-4 lg:pt-4" : "scroll-mt-4"}>
         {!collectionId && <GenreNavigation key={activeGenreId ?? "all"} active={activeGenreId} query={initialQuery} search={searchWithGenres ? search : undefined} topRated={topRated} totals={totals} />}
         {missingToken && !topRated && <p className="mb-5 text-sm text-slate-300">Live movie data is currently unavailable.</p>}
