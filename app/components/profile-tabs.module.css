@@ -8,16 +8,19 @@
   display: grid;
   gap: 1.25rem;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    "profile"
-    "journey"
-    "favorites"
-    "month"
-    "annual"
-    "dna"
-    "achievements"
-    "activity";
+  grid-template-areas: "profile" "content" "achievements";
   align-items: start;
+  max-width: 88rem;
+  margin-inline: auto;
+}
+
+.statsContent {
+  grid-area: content;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "journey" "favorites" "month" "annual" "dna";
+  gap: clamp(1.25rem, 2vw, 2rem);
 }
 
 .journalLayout {
@@ -42,9 +45,7 @@
 .annual { grid-area: annual; }
 .achievements { grid-area: achievements; }
 .watches { grid-area: watches; }
-.activity { grid-area: activity; }
 
-.activitySidebar { display: contents; }
 
 .progress {
   appearance: none;
@@ -66,35 +67,17 @@
 
 @media (min-width: 64rem) {
   .statsLayout {
-    grid-template-columns: minmax(12rem, 18fr) minmax(0, 82fr);
+    grid-template-columns: clamp(16rem, 22vw, 19rem) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
     grid-template-areas:
-      "profile journey"
-      "profile favorites"
-      "profile month"
-      "profile annual"
-      "profile dna"
-      "profile achievements"
-      "profile activity";
-  }
-}
-
-@media (min-width: 80rem) {
-  .statsLayout {
-    grid-template-columns: minmax(12rem, 18fr) minmax(0, 60fr) minmax(13rem, 22fr);
-    grid-template-areas:
-      "profile journey sidebar"
-      "profile favorites sidebar"
-      "profile month sidebar"
-      "profile annual sidebar"
-      "profile dna sidebar";
+      "profile content"
+      "achievements content";
+    column-gap: clamp(1.5rem, 2.5vw, 2.5rem);
   }
 
-  .activitySidebar {
-    grid-area: sidebar;
-    display: grid;
-    gap: 1.25rem;
-    grid-template-areas: "achievements" "activity";
-    min-width: 0;
+  .statsLayout > .sidebar {
+    position: relative;
+    top: auto;
   }
 }
 
@@ -146,3 +129,6 @@
     transform: translateX(-50%);
   }
 }
+
+details:nth-child(odd) .badgeHint { left: 0; }
+details:nth-child(even) .badgeHint { right: 0; }

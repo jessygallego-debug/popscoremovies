@@ -742,7 +742,7 @@ function AchievementBadge({
       badgeText: "bottom-1.5 text-[10px]",
       icon: "text-xl sm:text-2xl",
       image: "h-10 w-10 sm:h-12 sm:w-12",
-      outer: "h-14 w-14 sm:h-[68px] sm:w-[68px]",
+      outer: "h-14 w-14",
       shine: "top-2.5 h-2",
     },
   }[resolvedSize];
@@ -812,7 +812,7 @@ function AchievementBadge({
           </p>
         </>
       ) : null}
-      <div className="pointer-events-none absolute left-1/2 top-full z-20 mt-3 hidden w-56 -translate-x-1/2 rounded-2xl border border-slate-700 bg-slate-950 p-3 text-left shadow-2xl shadow-black/60 group-hover:block">
+      <div className={`pointer-events-none absolute top-full z-20 mt-3 hidden w-52 rounded-2xl border border-slate-700 bg-slate-950 p-3 text-left shadow-2xl shadow-black/60 group-hover:block ${compact ? styles.badgeHint : "left-1/2 -translate-x-1/2"}`}>
         <p className="font-black text-white">{achievement.name}</p>
         <p className="mt-1 text-xs font-bold text-slate-400">
           {achievement.description}
@@ -833,13 +833,15 @@ function AchievementsCard({
   summary: ProfileStatSummary;
 }) {
   // Unlocks are derived from current stats and have no stored timestamps.
-  const featured = ACHIEVEMENTS.filter((achievement) => getAchievementProgress(achievement, summary).isUnlocked).slice(-4).reverse();
+  const earned = ACHIEVEMENTS.filter(achievement => getAchievementProgress(achievement, summary).isUnlocked);
+  const locked = ACHIEVEMENTS.filter(achievement => !earned.includes(achievement));
+  const featured = [...earned.slice(-4).reverse(), ...locked.slice(0, Math.max(0, 4 - earned.length))];
   const nextAchievement = getNextAchievement(summary);
 
   return (
-    <section className="min-w-0 border-t border-white/10 pt-3">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="text-lg font-black text-white sm:text-xl">Achievements</h2>
+    <section aria-labelledby="achievement-preview" className={profilePanelClass("min-w-0 p-3 sm:p-4")}>
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="achievement-preview" className="text-base font-black text-white">Achievements</h2>
         <button
           type="button"
           onClick={onViewAll}
@@ -849,19 +851,19 @@ function AchievementsCard({
         </button>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2">
         {featured.map((achievement) => (
-          <details key={achievement.id} className="min-w-0 rounded-lg bg-white/5 p-1.5">
+          <details key={achievement.id} className="min-w-0 rounded-xl bg-white/[0.04] p-2 [overflow-wrap:anywhere]">
             <summary className="cursor-pointer list-none rounded-md text-center [&::-webkit-details-marker]:hidden">
               <AchievementBadge achievement={achievement} compact showCaption={false} summary={summary} />
-              <span className="mt-1 block text-xs font-bold text-white">{achievement.name}</span>
+              <span className="mt-1.5 block text-xs font-bold text-white">{achievement.name}</span>
             </summary>
             <p className="mt-2 text-xs text-slate-300">{achievement.description}</p>
           </details>
         ))}
       </div>
 
-      {!featured.length ? <p className="mt-2 text-xs text-slate-400">No achievements unlocked yet.</p> : null}
+      {!earned.length ? <p className="mt-2 text-xs text-slate-400">No achievements unlocked yet.</p> : null}
       <div className="mt-4 border-t border-white/10 pt-3">
         {nextAchievement ? (
           <>
@@ -871,8 +873,8 @@ function AchievementsCard({
                 {nextAchievement.progress.text}
               </p>
             </div>
-            <div className="mt-4 flex items-center gap-3 sm:gap-4">
-              <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/5">
+            <div className="mt-2 flex items-center gap-2">
+              <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/5">
                 {nextAchievement.achievement.id === "buttery_fan" ? (
                   <ButteryFanIcon isUnlocked={false} />
                 ) : (
@@ -1740,37 +1742,34 @@ export default function ProfileTabs({ username }: { username: string }) {
         <YearlyMovieActivity journal isOwnProfile={isOwnProfile} ratings={fullRatings} watches={watches} watchesUnavailable={watchesUnavailable} />
       ) : activeTab === "stats" ? (
         <>
-          <div className={styles.journey}>
-            <PopScoreStatusCard
-              percentile={communityRanking}
-              summary={summary}
-              tier={currentTier}
-              watchedCount={watchesUnavailable ? null : new Set([...watches.map((watch) => watch.movieId), ...fullRatings.map((rating) => rating.movieId)]).size}
-            />
-          </div>
-          <div className={styles.favorites}>
-            <ProfileTopMovies
-              key={profile.user_id}
-              initialMovies={topMovies}
-              onMoviesChange={setEditedTopMovies}
-              isOwnProfile={isOwnProfile}
-              ratings={ratings}
-              username={profile.username}
-            />
-          </div>
-          <div className={styles.month}><MonthInMovies recap={recap} /></div>
-          <YearlyMovieActivity isOwnProfile={isOwnProfile} ratings={fullRatings} recapActivity={annual} watches={watches} watchesUnavailable={watchesUnavailable} />
-          <div className={styles.dna}>
-            <MovieDnaSection key={profile.user_id} ownerUserId={profile.user_id} isOwnProfile={isOwnProfile} dna={dna} />
-          </div>
-          <aside className={styles.activitySidebar} aria-label="Achievements and activity">
-            <div className={styles.achievements}>
-              <AchievementsCard summary={summary} onViewAll={() => handleTabChange("achievements")} />
+          <div className={styles.statsContent}>
+            <div className={styles.journey}>
+              <PopScoreStatusCard
+                percentile={communityRanking}
+                summary={summary}
+                tier={currentTier}
+                watchedCount={watchesUnavailable ? null : new Set([...watches.map((watch) => watch.movieId), ...fullRatings.map((rating) => rating.movieId)]).size}
+              />
             </div>
-            <div className={styles.activity}>
-              <RecentActivityCard limit={3} ratings={ratings} onViewAll={() => handleTabChange("activity")} />
+            <div className={styles.favorites}>
+              <ProfileTopMovies
+                key={profile.user_id}
+                initialMovies={topMovies}
+                onMoviesChange={setEditedTopMovies}
+                isOwnProfile={isOwnProfile}
+                ratings={ratings}
+                username={profile.username}
+              />
             </div>
-          </aside>
+            <div className={styles.month}><MonthInMovies recap={recap} /></div>
+            <YearlyMovieActivity isOwnProfile={isOwnProfile} ratings={fullRatings} recapActivity={annual} watches={watches} watchesUnavailable={watchesUnavailable} />
+            <div className={styles.dna}>
+              <MovieDnaSection key={profile.user_id} ownerUserId={profile.user_id} isOwnProfile={isOwnProfile} dna={dna} />
+            </div>
+          </div>
+          <div className={styles.achievements}>
+            <AchievementsCard summary={summary} onViewAll={() => handleTabChange("achievements")} />
+          </div>
         </>
       ) : (
         <div className="min-w-0">

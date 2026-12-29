@@ -572,7 +572,7 @@ test("monthly card wraps its linked poster and title on desktop and mobile", asy
     created_at: today.toISOString(), updated_at: today.toISOString(), watch_type: "first_watch",
   }] }));
   await page.goto("/profile/movie_fan#movie-dna");
-  for (const name of ["Your Movie Journey", "Achievements", "Recent Activity"]) {
+  for (const name of ["Your Movie Journey", "Achievements"]) {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   }
   const card = page.getByRole("region", { name: "Your Month in Movies" });
@@ -657,12 +657,13 @@ test("compact profile navigation, owner menus and shared year", async ({page}) =
   const dna = page.locator("#movie-dna");
   await expect(dna).toBeVisible();
   const lifetime = await dna.innerText();
-  for (const width of [320,390,768,1440]) {
+  for (const width of [320,390,768,1024,1440]) {
     await page.setViewportSize({width,height:920});
     await expect(menu.getByRole("button")).toHaveText(["Stats","Journal","Ratings"]);
     expect(await menu.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await expect(page.getByText("Monthly Watch Activity")).toBeVisible();
+    await checkAchievementLayout(page, width);
     if (width === 320 || width === 1440) {
       await page.getByLabel("Share profile and recaps").click();
       await expect(page.getByRole("button",{name:"Share Yearly Recap"})).toBeVisible();
@@ -1085,7 +1086,7 @@ test("profile activity omits retired reaction-only rows and keeps zero PopScores
   await expect(page.getByText("First Reaction", { exact: true })).toHaveCount(0);
 });
 
-for (const width of [390, 1280]) {
+for (const width of [320, 390, 768, 1280]) {
   test(`other profiles cannot share personal stats at ${width}px`, async ({ page }) => {
     const snapshotRequests: string[] = [];
     page.on("request", request => { if (request.url().includes("/movie_dna_snapshots")) snapshotRequests.push(request.url()); });
@@ -1094,6 +1095,7 @@ for (const width of [390, 1280]) {
     await page.goto("/profile/movie_fan");
     await expect(page.getByRole("button", { exact: true, name: "Follow" })).toBeVisible();
     await expect(page.locator("#movie-dna")).toBeVisible();
+    await checkAchievementLayout(page, width);
     const movieLink = page.locator("#top-five-movies a").first();
     const movieUrl = new URL((await movieLink.getAttribute("href"))!, "http://localhost");
     expect(movieUrl.searchParams.get("returnTo")).toBe("/profile/movie_fan?tab=stats#top-five-movies");
@@ -1137,3 +1139,33 @@ test("cinematic rating shares preserve actual scores, tiers, metadata and story 
     await dialog.getByRole("button", { name: "Close share dialog" }).click();
   }
 });
+
+async function checkAchievementLayout(page: Page, width: number) {
+  const preview = page.getByRole("region", { name: "Achievements", exact: true });
+  await expect(preview).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Recent Activity" })).toHaveCount(0);
+  const badges = preview.locator("details");
+  await expect(badges).toHaveCount(4);
+  const positions = await badges.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().y));
+  expect(new Set(positions).size).toBe(width >= 640 && width < 1024 ? 1 : 2);
+  const bounds = (await preview.boundingBox())!;
+  const dna = (await page.locator("#movie-dna").boundingBox())!;
+  if (width >= 1024) {
+    const menu = (await page.getByRole("navigation",{name:"PopFile sections"}).boundingBox())!;
+    expect(bounds.y).toBeGreaterThan(menu.y + menu.height);
+    expect(bounds.x + bounds.width).toBeLessThan(dna.x);
+    expect(dna.width).toBeGreaterThan(width * 0.6);
+    const poster = page.locator("#top-five-movies li a img").first();
+    const box = (await poster.boundingBox())!;
+    expect(box.width).toBeLessThanOrEqual(180);
+    expect(box.height / box.width).toBeCloseTo(1.5, 1);
+  } else {
+    expect(bounds.y).toBeGreaterThanOrEqual(dna.y + dna.height);
+  }
+  await expect(preview.getByRole("progressbar")).toBeVisible();
+  await badges.first().locator("summary").click();
+  await expect(badges.first().locator(":scope > p")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await badges.first().locator("summary").click();
+  await page.mouse.move(0,0);
+}

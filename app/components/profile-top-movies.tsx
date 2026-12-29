@@ -285,7 +285,7 @@ export default function ProfileTopMovies({
       </div>
 
       {movies.length ? (
-        <ol className="mt-3 grid grid-flow-col auto-cols-[clamp(106px,32%,144px)] gap-3 overflow-x-auto overscroll-x-contain pb-2 sm:grid-flow-row sm:grid-cols-5 sm:auto-cols-auto">
+        <ol className="mt-3 grid grid-flow-col auto-cols-[clamp(106px,32%,144px)] gap-3 overflow-x-auto overscroll-x-contain pb-2 sm:grid-flow-row sm:grid-cols-[repeat(5,minmax(0,11.25rem))] sm:auto-cols-auto sm:justify-between lg:gap-4">
           {movies.map((movie, index) => {
             const rating = ratingsByMovieId.get(movie.movieId);
             return (
