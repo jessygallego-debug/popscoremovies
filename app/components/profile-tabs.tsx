@@ -70,6 +70,7 @@ import styles from "@/app/components/profile-tabs.module.css";
 
 type TabKey =
   | "stats"
+  | "journal"
   | "ratings"
   | "reviews"
   | "achievements"
@@ -485,8 +486,9 @@ function ProfileSidebar({
     }
   }
 
-  const navItems: { icon: "achievements" | "overview" | "ratings" | "reviews"; key: TabKey; label: string }[] = [
+  const navItems: { icon: "achievements" | "lists" | "overview" | "ratings" | "reviews"; key: TabKey; label: string }[] = [
     { key: "stats", label: "Stats", icon: "overview" },
+    { key: "journal", label: "Watch Journal", icon: "lists" },
     { key: "ratings", label: "Ratings", icon: "ratings" },
     { key: "reviews", label: "Reviews", icon: "reviews" },
     { key: "achievements", label: "Achievements", icon: "achievements" },
@@ -1393,14 +1395,13 @@ export default function ProfileTabs({ username }: { username: string }) {
   const searchParams = useSearchParams();
   const journal = searchParams.get("view") === "journal";
   const requestedTab = searchParams.get("tab");
-  const initialTab: TabKey =
+  const activeTab: TabKey =
     requestedTab === "ratings" ||
     requestedTab === "reviews" ||
     requestedTab === "achievements" ||
     requestedTab === "activity"
       ? requestedTab
-      : "stats";
-  const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
+      : journal ? "journal" : "stats";
   const [profile, setProfile] = useState<ProfileRecord | null>(null);
   const [ratings, setRatings] = useState<UserMovieRating[]>([]);
   const [watches, setWatches] = useState<UserMovieWatch[]>([]);
@@ -1425,17 +1426,14 @@ export default function ProfileTabs({ username }: { username: string }) {
 
   const handleTabChange = (tab: TabKey) => {
     const url = new URL(window.location.href);
-    url.searchParams.set("tab", tab);
-    url.searchParams.delete("view");
+    url.searchParams.set("tab", tab === "journal" ? "stats" : tab);
+    if (tab === "journal") url.searchParams.set("view", "journal");
+    else url.searchParams.delete("view");
     url.hash = "";
     window.history.pushState(null, "", url);
-    setActiveTab(tab);
     window.scrollTo({ behavior: "auto", left: 0, top: 0 });
   };
 
-  useEffect(() => {
-    queueMicrotask(() => setActiveTab(initialTab));
-  }, [initialTab]);
 
   useEffect(() => {
     let isCurrent = true;
@@ -1661,7 +1659,7 @@ export default function ProfileTabs({ username }: { username: string }) {
   const topMovies = editedTopMovies ?? profile.top_movies ?? [];
 
   return (
-    <div className={activeTab === "stats" ? (journal ? styles.journalLayout : styles.statsLayout) : "grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]"}>
+    <div className={activeTab === "journal" ? styles.journalLayout : activeTab === "stats" ? styles.statsLayout : "grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]"}>
       <ProfileSidebar
         activeTab={activeTab}
         followSummary={followSummary}
@@ -1671,26 +1669,10 @@ export default function ProfileTabs({ username }: { username: string }) {
         profile={profile}
       />
 
-      {activeTab === "stats" ? (
+      {activeTab === "journal" ? (
+        <YearlyMovieActivity journal isOwnProfile={isOwnProfile} ratings={fullRatings} username={profile.username} watches={watches} watchesUnavailable={watchesUnavailable} />
+      ) : activeTab === "stats" ? (
         <>
-          <nav aria-label="Stats views" className={styles.statsViews}>
-            {[false, true].map(isJournal => {
-              const params = new URLSearchParams(searchParams);
-              params.set("tab", "stats");
-              if (isJournal) params.set("view", "journal");
-              else params.delete("view");
-              return (
-                <Link key={String(isJournal)} href={"?" + params.toString()}
-                  aria-current={journal === isJournal ? "page" : undefined}
-                  className="inline-flex min-h-11 items-center border-b-2 border-transparent px-2 text-sm font-bold text-slate-300 hover:text-white aria-[current=page]:border-yellow-400 aria-[current=page]:text-yellow-300">
-                  {isJournal ? "Watch Journal" : "Overview"}
-                </Link>
-              );
-            })}
-          </nav>
-          {journal ? (
-            <YearlyMovieActivity journal isOwnProfile={isOwnProfile} ratings={fullRatings} username={profile.username} watches={watches} watchesUnavailable={watchesUnavailable} />
-          ) : <>
           <div className={styles.journey}>
             <PopScoreStatusCard
               percentile={communityRanking}
@@ -1731,7 +1713,6 @@ export default function ProfileTabs({ username }: { username: string }) {
               <RecentActivityCard limit={3} ratings={ratings} onViewAll={() => handleTabChange("activity")} />
             </div>
           </aside>
-          </>}
         </>
       ) : (
         <div className="min-w-0">
