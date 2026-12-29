@@ -507,26 +507,21 @@ test("journal filters watch dates and expands the year", async ({page}) => {
   }))}));
   await page.setViewportSize({width:320,height:844});
   await page.goto("/profile/movie_fan?tab=stats&view=journal&activityYear=2024");
-  const journal = page.getByRole("region",{name:"Watch Journal"});
+  const journal = page.getByRole("region",{name:"Movie Journal"});
   const rows = journal.getByRole("article");
-  const month = journal.getByLabel("Watch Journal month");
   await expect(rows).toHaveCount(24);
-  await journal.getByRole("button",{name:"View all"}).click();
+  await journal.getByRole("button",{name:"Show more movies"}).click();
   await expect(rows).toHaveCount(26);
-  await month.selectOption("3");
-  await expect(rows).toHaveCount(24);
-  await expect(journal.getByText("25 viewings")).toBeVisible();
-  await month.selectOption("4");
+  await page.goto("/profile/movie_fan?tab=stats&view=journal&activityYear=2024&journalMonth=4");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Film 25");
-  await journal.getByLabel("Watch Journal year").selectOption("2025");
+  await journal.getByRole("button",{name:/^Filters/}).click();
+  await journal.getByLabel("Year",{exact:true}).selectOption("2025");
   await expect(rows).toContainText("Film 26");
   await page.reload();
-  await expect(month).toHaveValue("4");
-  await month.selectOption("2");
-  await expect(journal.getByText(/No watches logged for February 2025/)).toBeVisible();
-  await month.selectOption({label:"All months"});
-  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Film 26");
+  await journal.getByText("Clear Filters").click();
+  await expect(journal.getByText("27 movies")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -585,7 +580,7 @@ test("monthly card wraps its linked poster and title on desktop and mobile", asy
   await expect(link).toHaveAttribute("href", /-155$/);
   for (const width of [1280, 320, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    const journal = page.getByRole("region", { name: "Watch Journal" });
+    const journal = page.getByRole("region", { name: "Movie Journal" });
     await expect(journal).toHaveCount(0);
     const movie = await card.getByRole("heading",{name:"Top Movie",exact:true}).boundingBox();
     const genre = await card.getByText("Most Watched Genre").boundingBox();
@@ -606,18 +601,18 @@ test("monthly card wraps its linked poster and title on desktop and mobile", asy
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await summary.press("Enter");
   const menu = page.getByRole("navigation",{name:"PopFile sections"});
-  const journalButton = menu.getByRole("button",{name:"Journal"});
-  await expect(menu.getByRole("button")).toHaveText(["Stats","Journal","Ratings"]);
+  const journalButton = menu.getByRole("button",{name:"Movie Journal"});
+  await expect(menu.getByRole("button")).toHaveText(["Stats","Movie Journal"]);
   await expect(page.getByRole("navigation",{name:"Stats views"})).toHaveCount(0);
   await page.setViewportSize({width:1304,height:900});
   const stats = menu.getByRole("button",{name:"Stats",exact:true});
   expect((await journalButton.boundingBox())!.y).toBeGreaterThan((await stats.boundingBox())!.y);
   await journalButton.click();
   await expect(journalButton).toHaveAttribute("aria-current","page");
-  await expect(page.getByRole("region",{name:"Watch Journal"}).getByText(title,{exact:true})).toBeVisible();
+  await expect(page.getByRole("region",{name:"Movie Journal"}).getByText(title,{exact:true})).toBeVisible();
   await expect(card).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("heading",{name:"Watch Journal"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Movie Journal"})).toBeVisible();
   await stats.click();
   await expect(stats).toHaveAttribute("aria-current","page");
   await expect(card).toBeVisible();
@@ -659,7 +654,7 @@ test("compact profile navigation, owner menus and shared year", async ({page}) =
   const lifetime = await dna.innerText();
   for (const width of [320,390,768,1024,1440]) {
     await page.setViewportSize({width,height:920});
-    await expect(menu.getByRole("button")).toHaveText(["Stats","Journal","Ratings"]);
+    await expect(menu.getByRole("button")).toHaveText(["Stats","Movie Journal"]);
     expect(await menu.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await expect(page.getByText("Monthly Watch Activity")).toBeVisible();
@@ -680,13 +675,13 @@ test("compact profile navigation, owner menus and shared year", async ({page}) =
   await expect(page.locator("#annual-activity-heading")).toContainText("2025");
   expect(await dna.innerText()).toBe(lifetime);
   await expect(page.getByText("Monthly Watch Activity")).toHaveCount(0);
-  await menu.getByText("Ratings").click();
-  await page.getByRole("button",{name:"Reviews Only"}).click();
-  await expect(page).toHaveURL(/tab=reviews/);
+  await menu.getByText("Movie Journal").click();
+  await page.getByLabel("Activity",{exact:true}).selectOption("reviewed");
+  await expect(page).toHaveURL(/activity=reviewed/);
+  await expect(page.getByLabel("Activity",{exact:true})).toHaveValue("reviewed");
   await page.reload();
-  await expect(page.getByRole("button",{name:"Reviews Only"})).toHaveAttribute("aria-pressed","true");
-  await page.getByRole("button",{name:"All Ratings"}).click();
-  await expect(page.getByRole("heading",{name:"Ratings History"})).toBeVisible();
+  await expect(page.getByLabel("Activity",{exact:true})).toHaveValue("reviewed");
+  await expect(page.getByText("No movies match these filters.")).toBeVisible();
   await menu.getByText("Stats").click();
   await page.getByRole("heading",{name:"Achievements",exact:true}).locator("..").getByText("View all").click();
   await expect(page.getByRole("heading",{name:"All Achievements"})).toBeVisible();
@@ -719,55 +714,108 @@ test("Stats labels the overview and rating streaks", async ({ page }) => {
     .allTextContents();
   expect(navigationLabels.map((label) => label.trim())).toEqual([
     "Stats",
-    "Journal",
-    "Ratings",
+    "Movie Journal",
   ]);
 
 });
 
-test("Ratings tab hides overview panels and filters rating history", async ({ page }) => {
-  await mockPopFile(page, browserRatings);
+test("legacy ratings route, sorting, actions and genre filters", async ({page}) => {
+  await mockPopFile(page,browserRatings);
   await page.goto("/profile/movie_fan?tab=ratings");
+  const journal = page.getByRole("region",{name:"Movie Journal"});
+  await expect(journal.getByLabel("Activity",{exact:true})).toHaveValue("rated");
+  await expect(journal.getByLabel("Sort",{exact:true})).toHaveValue("rated");
+  await expect(page.locator("#movie-dna")).toHaveCount(0);
+  await journal.getByRole("button",{name:"All Genres"}).click();
+  await journal.getByRole("button",{name:"Horror",exact:true}).click();
+  await journal.getByLabel("Sort",{exact:true}).selectOption("highest");
+  const rows = journal.getByRole("article");
+  await expect(rows.first()).toContainText("94%");
+  await rows.first().locator("summary").first().click();
+  await expect(rows.first().getByRole("button",{name:"Share My Rating"})).toBeVisible();
+  await expect(rows.first().getByRole("link",{name:"Edit rating"})).toHaveAttribute("href",/movie=1/);
+  await expect(rows.first().getByRole("button",{name:"Add review"})).toBeVisible();
+  await rows.first().locator("summary").first().click();
+  await journal.getByLabel("Sort",{exact:true}).selectOption("lowest");
+  await expect(rows.last()).toContainText("94%");
+});
 
-  const historyHeading = page.getByRole("heading", { name: "Ratings History" });
-  const historySection = historyHeading.locator("..");
-
-  await expect(historyHeading).toBeVisible();
-  await expect(page.getByRole("heading", { name: "PopFile Stats" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Your Movie DNA", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Your Movie Rankings" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Achievements" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Recent Activity" })).toHaveCount(0);
-
-  await page.getByLabel("Filter ratings by genre").selectOption("Horror");
-  await page.getByLabel("Sort ratings").selectOption("lowest");
-  await expect(historySection.locator("article h3")).toHaveCount(3);
-  await expect(historySection.locator("article h3").first()).toHaveText("Movie 3");
-  await expect(page.getByText("Movie 4", { exact: true })).toHaveCount(0);
-
-  await page.getByLabel("Sort ratings").selectOption("highest");
-  await expect(historySection.locator("article h3").first()).toHaveText("Movie 1");
-
-  const firstRatingCard = historySection.locator("article").first();
-  const scoreBox = await firstRatingCard.getByText("94%", { exact: true }).boundingBox();
-  const shareBox = await firstRatingCard.getByRole("button", { name: "Share My Rating" }).boundingBox();
-  const cardBox = await firstRatingCard.boundingBox();
-  expect(scoreBox).not.toBeNull();
-  expect(shareBox).not.toBeNull();
-  expect(cardBox).not.toBeNull();
-  expect(Math.abs(scoreBox!.y - shareBox!.y)).toBeLessThan(10);
-  expect(cardBox!.height).toBeLessThan(140);
-
-  mkdirSync(join(process.cwd(), "artifacts"), { recursive: true });
-  await historySection.screenshot({
-    path: join(process.cwd(), "artifacts", "ratings-history-desktop.png"),
+test("journal keeps review edits and rewatch writes separate", async ({page}) => {
+  const options = {review:"Original"};
+  await mockPopFile(page,[rating("1")],options);
+  const writes: string[] = [];
+  const watches: Record<string,unknown>[] = [{movie_id:"1",id:"w1",watched_date:"2024-03-20",watch_type:"first_watch",created_at:"2024-03-20",user_id:"user-1"}];
+  await page.route("**/rest/v1/movie_ratings?**", async route => {
+    const req = route.request();
+    if(req.method()==="GET") return route.fallback();
+    writes.push(req.method());
+    expect(req.postDataJSON()).toEqual({review_comment:"Updated review"});
+    expect(new URL(req.url()).searchParams.get("user_id")).toBe("eq.user-1");
+    options.review = req.postDataJSON().review_comment;
+    await route.fulfill({json:[{id:"rating-1"}]});
   });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(firstRatingCard.getByRole("button", { name: "Share My Rating" })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  await historySection.screenshot({
-    path: join(process.cwd(), "artifacts", "ratings-history-mobile.png"),
+  await page.route("**/rest/v1/user_movie_watches?**", async route => {
+    const req = route.request();
+    if(req.method()==="GET") return route.fulfill({json:watches});
+    writes.push(req.method());
+    const watch = req.postDataJSON();
+    expect(watch.watch_type).toBe("rewatch");
+    watches.push(watch);
+    await route.fulfill({json:[watch]});
   });
+  await page.goto("/profile/movie_fan?tab=journal");
+  const row = page.getByRole("article");
+  await row.getByLabel("Actions for Movie 1").click();
+  await row.getByRole("button",{name:"Edit review"}).click();
+  await page.getByLabel("Review",{exact:true}).fill("Updated review");
+  await page.getByRole("button",{name:"Save review"}).click();
+  await expect(row.getByText("Updated review",{exact:true})).toBeVisible();
+  expect(writes).toEqual(["PATCH"]);
+  await row.getByRole("button",{name:"Log rewatch"}).click();
+  await page.getByRole("button",{name:"Save viewing"}).click();
+  await expect(row.getByText("Viewing history (2)")).toBeVisible();
+  await expect(row).toHaveCount(1);
+  await expect(row.getByText("80%",{exact:true})).toBeVisible();
+  expect(writes).toEqual(["PATCH","POST"]);
+});
+
+test("journal combines dated watches, rewatches, undated entries and reviews", async ({page})=>{
+  await mockPopFile(page,[{...rating("1",{updated:"2024-01-15T12:00:00Z",genre:"comedy"}),genreNames:["Comedy","Romance"],releaseDate:"2000-01-01"},rating("2",{updated:"2023-05-01T12:00:00Z"})],{review:"Great ending"});
+  await page.route("**/rest/v1/user_movie_watches?**",route=>route.fulfill({json:["2023-03-01","2025-01-02",null].map((date,i)=>({
+    movie_id:i===2?"3":"1", id:"w"+i,user_id:"user-1",watch_type:i===1?"rewatch":"first_watch",
+    watched_date:date,created_at:"2025-03-02T00:00:00Z",movie_metadata:{title:"Undated",genreNames:["Drama"]}
+  }))}));
+  await page.goto("/profile/movie_fan?tab=journal");
+  const journal = page.getByRole("region",{name:"Movie Journal"});
+  const rows = journal.getByRole("article");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toContainText("1 rewatch");
+  await expect(rows.last()).toContainText("Watch date unknown");
+  await rows.first().getByText("Viewing history (2)").click();
+  await expect(rows.first().getByRole("button",{name:"Edit date"})).toHaveCount(2);
+  await rows.first().getByText("Viewing history (2)").click();
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:900});
+    await expect(journal.getByRole("button",{name:"All Genres"})).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:"artifacts/movie-journal-"+width+".png",fullPage:true});
+  }
+  await journal.getByLabel("Activity",{exact:true}).selectOption("rewatched");
+  await expect(journal.getByLabel("Activity",{exact:true})).toHaveValue("rewatched");
+  await journal.getByLabel("Year",{exact:true}).selectOption("2023");
+  await expect(rows).toHaveCount(0);
+  await journal.getByLabel("Year",{exact:true}).selectOption("2025");
+  await expect(rows).toHaveCount(1);
+  await journal.getByRole("button",{name:"All Genres"}).click();
+  await journal.getByRole("button",{name:"Rom-Com",exact:true}).click();
+  await expect(rows).toHaveCount(1);
+  await journal.getByLabel("Activity",{exact:true}).selectOption("reviewed");
+  await expect(rows).toHaveCount(0);
+  await journal.getByLabel("Year",{exact:true}).selectOption("2024");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Great ending");
+  await journal.getByRole("button",{name:"Clear Filters"}).click();
+  await expect(rows).toHaveCount(3);
 });
 
 test("PopFile section buttons return the page to the top", async ({ page }) => {
@@ -775,7 +823,7 @@ test("PopFile section buttons return the page to the top", async ({ page }) => {
   await page.setViewportSize({ height: 420, width: 1280 });
   await page.goto("/profile/movie_fan");
 
-  for (const tabName of ["Ratings", "Stats", "Journal"]) {
+  for (const tabName of ["Movie Journal", "Stats", "Movie Journal"]) {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
     await page
@@ -1105,7 +1153,9 @@ for (const width of [320, 390, 768, 1280]) {
     const personalShare = page.getByRole("button", { name: /share.*(?:movie dna|top 5|activity|rating)/i });
     await expect(page.getByRole("button", { name: "Share PopFile" })).toBeVisible();
     await expect(personalShare).toHaveCount(0);
-    await page.getByRole("button", { exact: true, name: "Ratings" }).click();
+    await page.getByRole("button", { exact: true, name: "Movie Journal" }).click();
+    await expect(page.getByRole("region",{name:"Movie Journal"})).toBeVisible();
+    await expect(page.locator("article summary[aria-label]")).toHaveCount(0);
     await expect(personalShare).toHaveCount(0);
     expect(snapshotRequests).toEqual([]);
   });
@@ -1117,6 +1167,7 @@ test("cinematic rating shares preserve actual scores, tiers, metadata and story 
     await page.unrouteAll({ behavior: "wait" });
     await mockPopFile(page, [{ ...rating("1"), popscore: score, movieTitle: score === 100 ? "A Very Long Movie Title That Must Wrap Gracefully Without Overlapping the Poster or the Score" : "12 Angry Men", genreNames: ["Drama"], releaseDate: "1957-04-10" }]);
     await page.goto("/profile/movie_fan?tab=ratings");
+    await page.locator("article summary").first().click();
     await page.getByRole("button", { name: "Share My Rating" }).click();
     const dialog = page.getByRole("dialog");
     const canvas = dialog.locator("canvas");

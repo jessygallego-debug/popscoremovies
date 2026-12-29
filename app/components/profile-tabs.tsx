@@ -7,7 +7,7 @@ import RecapActions from "./recap-actions";
 import { calculateMovieDna, getFullMovieDnaRatings, getMovieDnaSpotlight } from "@/lib/movie-dna";
 import { MOVIE_DNA_UNLOCK_COUNT } from "@/lib/movie-dna-insights";
 import { getYearlyMovieActivity } from "@/lib/movie-watch-stats";
-import SpoilerText from "@/app/components/spoiler-text";
+import MovieJournal from "./movie-journal";
 
 
 import ModalSurface from "@/app/components/modal-surface";
@@ -25,7 +25,6 @@ import ProfileUsernameLink, {
   profileStatsHref,
 } from "@/app/components/profile-username-link";
 import ProfileTopMovies from "@/app/components/profile-top-movies";
-import ShareRatingButton from "@/app/components/share-rating-button";
 import YearlyMovieActivity from "@/app/components/yearly-movie-activity";
 import {
   FOLLOWS_UPDATED_EVENT,
@@ -78,8 +77,6 @@ import styles from "@/app/components/profile-tabs.module.css";
 type TabKey =
   | "stats"
   | "journal"
-  | "ratings"
-  | "reviews"
   | "achievements"
   | "activity";
 
@@ -294,10 +291,6 @@ function getRatingGenres(rating: UserMovieRating) {
     .map((genre) => genreLabelForKey(genre))
     .filter(Boolean)
     .map((genre) => genre.trim());
-}
-
-function getPrimaryRatingGenre(rating: UserMovieRating) {
-  return genreLabelForKey(rating.genreNames[0] ?? rating.genre);
 }
 
 function getMaxRatingDaysInMonth(ratings: UserMovieRating[]) {
@@ -540,11 +533,10 @@ function ProfileSidebar({
     }
   }
 
-  const currentSection = activeTab === "reviews" ? "ratings" : activeTab === "journal" || activeTab === "ratings" ? activeTab : "stats";
+  const currentSection = activeTab === "journal" ? "journal" : "stats";
   const navItems: { icon: "achievements" | "lists" | "overview" | "ratings" | "reviews"; key: TabKey; label: string }[] = [
     { key: "stats", label: "Stats", icon: "overview" },
-    { key: "journal", label: "Journal", icon: "lists" },
-    { key: "ratings", label: "Ratings", icon: "ratings" },
+    { key: "journal", label: "Movie Journal", icon: "lists" },
   ];
 
   return (
@@ -607,7 +599,7 @@ function ProfileSidebar({
             }}
           />
       </div>}
-      <nav aria-label="PopFile sections" className="mt-2 grid grid-cols-3 gap-1 lg:block lg:space-y-1">
+      <nav aria-label="PopFile sections" className="mt-2 grid grid-cols-2 gap-1 lg:block lg:space-y-1">
         {navItems.map((item) => (
           <button
             key={item.key}
@@ -979,191 +971,6 @@ function RecentActivityCard({
   );
 }
 
-function RatingsHistory({ ratings, isOwnProfile }: { ratings: UserMovieRating[]; isOwnProfile: boolean }) {
-  const [genreFilter, setGenreFilter] = useState("all");
-  const [sortBy, setSortBy] = useState<
-    "newest" | "oldest" | "highest" | "lowest" | "title"
-  >("newest");
-  const genres = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          ratings.map(getPrimaryRatingGenre)
-        )
-      )
-        .filter(Boolean)
-        .sort((a, b) => a.localeCompare(b)),
-    [ratings]
-  );
-  const visibleRatings = useMemo(() => {
-    const filtered =
-      genreFilter === "all"
-        ? ratings
-        : ratings.filter(
-            (rating) => getPrimaryRatingGenre(rating) === genreFilter
-          );
-
-    return [...filtered].sort((a, b) => {
-      if (sortBy === "highest") {
-        return b.popscore - a.popscore || a.movieTitle.localeCompare(b.movieTitle);
-      }
-
-      if (sortBy === "lowest") {
-        return a.popscore - b.popscore || a.movieTitle.localeCompare(b.movieTitle);
-      }
-
-      if (sortBy === "title") {
-        return a.movieTitle.localeCompare(b.movieTitle);
-      }
-
-      const dateDifference =
-        new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
-      return sortBy === "oldest" ? -dateDifference : dateDifference;
-    });
-  }, [genreFilter, ratings, sortBy]);
-
-  if (ratings.length === 0) {
-    return <EmptyState text="No ratings yet." />;
-  }
-
-  return (
-    <div>
-      <div className="mb-4 grid gap-3 rounded-2xl border border-slate-800 bg-black/25 p-3 sm:grid-cols-2 sm:p-4">
-        <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-400">
-          Genre
-          <select
-            aria-label="Filter ratings by genre"
-            value={genreFilter}
-            onChange={(event) => setGenreFilter(event.target.value)}
-            className="mt-2 min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm font-bold normal-case tracking-normal text-white outline-none transition focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/20"
-          >
-            <option value="all">All Genres</option>
-            {genres.map((genre) => (
-              <option key={genre} value={genre}>
-                {genre}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-400">
-          Sort By
-          <select
-            aria-label="Sort ratings"
-            value={sortBy}
-            onChange={(event) =>
-              setSortBy(
-                event.target.value as
-                  | "newest"
-                  | "oldest"
-                  | "highest"
-                  | "lowest"
-                  | "title"
-              )
-            }
-            className="mt-2 min-h-11 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm font-bold normal-case tracking-normal text-white outline-none transition focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/20"
-          >
-            <option value="newest">Newest Rated</option>
-            <option value="oldest">Oldest Rated</option>
-            <option value="highest">Highest PopScore</option>
-            <option value="lowest">Lowest PopScore</option>
-            <option value="title">Movie Title A–Z</option>
-          </select>
-        </label>
-      </div>
-
-      {visibleRatings.length > 0 ? (
-        <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
-          {visibleRatings.map((rating) => (
-            <article
-              key={rating.id}
-              className="flex gap-3 rounded-2xl border border-slate-800 bg-slate-950/90 p-3"
-            >
-              <MoviePoster
-                movieId={rating.movieId}
-                path={rating.posterPath}
-                size="small"
-                title={rating.movieTitle}
-              />
-              <div className="min-w-0 flex-1">
-                <h3 className="line-clamp-2 text-sm font-black text-white sm:text-base">
-                  {rating.movieTitle}
-                </h3>
-                <p className="mt-1 text-xs font-bold text-slate-400">
-                  {getPrimaryRatingGenre(rating)}
-                </p>
-                <div className="mt-2 flex min-w-0 items-center gap-3">
-                  <p className="shrink-0 text-xl font-black text-yellow-400 sm:text-2xl">
-                    {rating.popscore}%
-                  </p>
-                  {isOwnProfile ? <ShareRatingButton
-                    className="ml-auto !min-h-9 shrink-0 whitespace-nowrap !px-3 text-xs sm:!px-4 sm:text-sm"
-                    movieId={rating.movieId}
-                    movieTitle={rating.movieTitle}
-                    popscore={rating.popscore}
-                    releaseDate={rating.releaseDate}
-                    genreNames={rating.genreNames?.length ? rating.genreNames : [getPrimaryRatingGenre(rating)]}
-                    posterPath={rating.posterPath}
-                    variant="compact"
-                  /> : null}
-                </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <p className="text-xs font-bold text-slate-500">
-                    Rated {formatDate(rating.created_at)}
-                  </p>
-                  {isOwnProfile && rating.ratingSource === "letterboxd_import" ? <Link className="text-xs font-bold text-yellow-300" href={`/rate?movie=${rating.movieId}`}><span className="block text-slate-400">Imported from Letterboxd</span>Rate with PopScore →</Link> : null}
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <div className="rounded-2xl border border-dashed border-slate-700 bg-black/25 p-6 text-center">
-          <p className="font-black text-white">No ratings in this genre.</p>
-          <button
-            type="button"
-            onClick={() => setGenreFilter("all")}
-            className="mt-3 text-sm font-black text-yellow-300 hover:text-yellow-200"
-          >
-            Show all ratings
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ReviewsHistory({ ratings }: { ratings: UserMovieRating[] }) {
-  const reviews = ratings.filter((rating) => rating.reviewComment?.trim());
-
-  if (reviews.length === 0) {
-    return (
-      <div className="rounded-2xl border border-dashed border-slate-700 bg-black/25 p-6 text-center">
-        <p className="font-black text-white">No written reviews yet</p>
-        <p className="mt-2 text-sm font-bold text-slate-400">
-          Add a comment when you rate a movie and it will appear here.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {reviews.map((rating) => (
-        <article key={rating.id} className="flex gap-3 rounded-2xl border border-slate-800 bg-black/25 p-3">
-          <MoviePoster movieId={rating.movieId} path={rating.posterPath} size="small" title={rating.movieTitle} />
-          <div className="min-w-0">
-            <h3 className="line-clamp-1 font-black text-white">{rating.movieTitle}</h3>
-            <p className="mt-1 text-sm font-black text-yellow-300">{rating.popscore}% PopScore</p>
-            <p className="mt-2 line-clamp-4 text-sm font-bold leading-5 text-slate-300">
-              <SpoilerText text={rating.reviewComment ?? ""}/>
-            </p>
-          </div>
-        </article>
-      ))}
-    </div>
-  );
-}
-
 function AllAchievements({ summary }: { summary: ProfileStatSummary }) {
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
@@ -1448,12 +1255,10 @@ export default function ProfileTabs({ username }: { username: string }) {
   const journal = searchParams.get("view") === "journal" || searchParams.get("tab") === "journal";
   const requestedTab = searchParams.get("tab");
   const activeTab: TabKey =
-    requestedTab === "ratings" ||
-    requestedTab === "reviews" ||
     requestedTab === "achievements" ||
     requestedTab === "activity"
       ? requestedTab
-      : journal ? "journal" : "stats";
+      : journal || requestedTab === "ratings" || requestedTab === "reviews" ? "journal" : "stats";
   const [profile, setProfile] = useState<ProfileRecord | null>(null);
   const [ratings, setRatings] = useState<UserMovieRating[]>([]);
   const [watches, setWatches] = useState<UserMovieWatch[]>([]);
@@ -1483,9 +1288,8 @@ export default function ProfileTabs({ username }: { username: string }) {
 
   const handleTabChange = (tab: TabKey) => {
     const url = new URL(window.location.href);
-    url.searchParams.set("tab", tab === "journal" ? "stats" : tab);
-    if (tab === "journal") url.searchParams.set("view", "journal");
-    else url.searchParams.delete("view");
+    url.searchParams.set("tab", tab);
+    for (const key of ["view", "activity", "sort", "year", "genre", "journalMonth"]) url.searchParams.delete(key);
     url.hash = "";
     window.history.pushState(null, "", url);
     window.scrollTo({ behavior: "auto", left: 0, top: 0 });
@@ -1739,7 +1543,7 @@ export default function ProfileTabs({ username }: { username: string }) {
       </ProfileSidebar>
 
       {activeTab === "journal" ? (
-        <YearlyMovieActivity journal isOwnProfile={isOwnProfile} ratings={fullRatings} watches={watches} watchesUnavailable={watchesUnavailable} />
+        <MovieJournal key={profile.user_id} isOwnProfile={isOwnProfile} ratings={fullRatings} watches={watches} watchesUnavailable={watchesUnavailable} />
       ) : activeTab === "stats" ? (
         <>
           <div className={styles.statsContent}>
@@ -1762,7 +1566,7 @@ export default function ProfileTabs({ username }: { username: string }) {
               />
             </div>
             <div className={styles.month}><MonthInMovies recap={recap} /></div>
-            <YearlyMovieActivity isOwnProfile={isOwnProfile} ratings={fullRatings} recapActivity={annual} watches={watches} watchesUnavailable={watchesUnavailable} />
+            <YearlyMovieActivity activity={annual} watchesUnavailable={watchesUnavailable} />
             <div className={styles.dna}>
               <MovieDnaSection key={profile.user_id} ownerUserId={profile.user_id} isOwnProfile={isOwnProfile} dna={dna} />
             </div>
@@ -1787,19 +1591,6 @@ export default function ProfileTabs({ username }: { username: string }) {
                 </ul>
               </details>
               <AllAchievements summary={summary} />
-            </SectionCard>
-          ) : null}
-          {activeTab === "ratings" || activeTab === "reviews" ? (
-            <SectionCard title={activeTab === "reviews" ? "Reviews" : "Ratings History"}>
-              <div role="group" aria-label="Ratings filter" className="mb-4 flex gap-1 rounded-xl bg-black/30 p-1">
-                {(["ratings","reviews"] as const).map(tab => (
-                  <button key={tab} type="button" aria-pressed={activeTab === tab} onClick={() => handleTabChange(tab)}
-                    className="min-h-11 flex-1 rounded-lg text-sm font-bold text-slate-300 aria-pressed:bg-white/10 aria-pressed:text-yellow-300">
-                    {tab === "ratings" ? "All Ratings" : "Reviews Only"}
-                  </button>
-                ))}
-              </div>
-              {activeTab === "ratings" ? <RatingsHistory ratings={fullRatings} isOwnProfile={isOwnProfile} /> : <ReviewsHistory ratings={fullRatings} />}
             </SectionCard>
           ) : null}
           {activeTab === "activity" ? (

@@ -83,7 +83,7 @@ export type UserMovieWatchType =
   | "imported";
 
 export type UserMovieWatch = {
-  movieMetadata?: { title: string; posterPath: string | null; genreNames: string[] } | null;
+  movieMetadata?: { title: string; releaseDate?: string | null; posterPath: string | null; genreNames: string[] } | null;
   createdAt: string;
   id: string;
   movieId: string;
@@ -1199,7 +1199,7 @@ async function insertUserMovieWatch({
     body: JSON.stringify({
       id: initialWatchId,
       movie_id: movie.movieId,
-      ...(includeMetadata ? { movie_metadata: { title: movie.movieTitle, posterPath: movie.posterPath ?? null, genreNames: movie.genreNames ?? [] } } : {}),
+      ...(includeMetadata ? { movie_metadata: { title: movie.movieTitle, releaseDate: movie.releaseDate ?? null, posterPath: movie.posterPath ?? null, genreNames: movie.genreNames ?? [] } } : {}),
       rating_id: ratingId,
       runtime_minutes:
         movie.runtimeMinutes && movie.runtimeMinutes > 0
@@ -1591,6 +1591,21 @@ export async function removeUserMovieWatch(id: string) {
     { headers: { Prefer: "return=minimal" }, method: "DELETE" }
   );
   notifyMovieWatchUpdates();
+}
+
+export async function updateJournalReview(rating: UserMovieRating, text: string) {
+  const token = await getSupabaseAccessToken();
+  const user = token ? await getCurrentUser(token) : null;
+  if (!user || user.id !== rating.user_id || !token) throw new Error("Sign in again to edit your review.");
+  const {error, reviewComment} = validateReviewComment(text);
+  if (error) throw new Error(error);
+  const query = new URLSearchParams({id: "eq." + rating.id, user_id: "eq." + user.id, select: "id"});
+  const rows = await supabaseFetch<{id: string}[]>("/movie_ratings?" + query, {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({review_comment: reviewComment}),
+  }, token);
+  if (!rows.length) throw new Error("Could not update this review.");
 }
 
 export async function getUserRatings(userId: string) {

@@ -5,7 +5,8 @@ import { useRef, useState, type FormEvent } from "react";
 import { usePopFile } from "@/app/components/popfile-provider";
 import { logUserMovieViewing, movieWatchDateKey, type MovieMeta } from "@/lib/profile-store";
 
-export default function LogMovieButton({ movie, moviePath, className }: {
+export default function LogMovieButton({ movie, moviePath, className, defaultRewatch = false }: {
+  defaultRewatch?: boolean;
   movie: MovieMeta;
   moviePath: string;
   className: string;
@@ -48,16 +49,16 @@ export default function LogMovieButton({ movie, moviePath, className }: {
     <button type="button" className={className} disabled={isLoading || saving} aria-haspopup="dialog" onClick={() => {
       requestId.current = crypto.randomUUID();
       setDate(movieWatchDateKey());
-      setRewatch(false);
+      setRewatch(defaultRewatch);
       setError("");
       setNotice("");
       dialog.current?.showModal();
-    }}>Log viewing</button>
+    }}>{defaultRewatch ? "Log rewatch" : "Log viewing"}</button>
     <dialog ref={dialog} aria-label={`Log a viewing of ${movie.movieTitle}`} className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-white/20 bg-slate-950 p-5 text-white backdrop:bg-black/75"
       onCancel={event => { if (pending.current) event.preventDefault(); }}>
       <form onSubmit={submit} className="space-y-4">
         <h2 className="text-xl font-black">Log a viewing</h2>
-        <p className="text-sm text-slate-300">This viewing appears in Movie Activity on your public PopFile.</p>
+        <p className="text-sm text-slate-300">This viewing appears in your Movie Journal.</p>
         <label className="block text-sm font-bold">Watched date
           <input autoFocus type="date" required value={date} max={movieWatchDateKey()}
             className="mt-1 block min-h-11 w-full rounded-lg border border-white/25 bg-slate-900 px-3" onChange={event => setDate(event.target.value)} />

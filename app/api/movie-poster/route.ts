@@ -24,6 +24,9 @@ export async function GET(request: NextRequest) {
   }
 
   const movie = await getMovie(movieId);
+  if (request.nextUrl.searchParams.get("metadata") === "1") {
+    return NextResponse.json(movie ? { title: movie.title, releaseDate: movie.release_date, posterPath: movie.poster_path } : {}, {headers: cacheHeaders});
+  }
   const imageFallbacks = movie
     ? await getMovieImageFallbacks(movieId, [failedPath])
     : null;

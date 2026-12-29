@@ -32,7 +32,8 @@
 }
 @media (min-width: 64rem) {
   .journalLayout {
-    grid-template-columns: minmax(12rem, 18fr) minmax(0, 82fr);
+    grid-template-columns: clamp(16rem, 22vw, 19rem) minmax(0, 1fr);
+    column-gap: clamp(1.5rem, 2.5vw, 2.5rem);
     grid-template-areas: "profile watches";
   }
 }
@@ -44,7 +45,7 @@
 .dna { grid-area: dna; }
 .annual { grid-area: annual; }
 .achievements { grid-area: achievements; }
-.watches { grid-area: watches; }
+.journalLayout > section { grid-area: watches; }
 
 
 .progress {
