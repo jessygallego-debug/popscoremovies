@@ -56,24 +56,26 @@ function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionP
   const today=new Date();
   const current=today.getFullYear()+"-"+String(today.getMonth()+1).padStart(2,"0");
   const requested=useSearchParams().get("month");
-  const selected = requested && /^(19|20)\d\d-(0[1-9]|1[012])$/.test(requested) && requested<=current ? requested : current;
+  const selected = requested && /^(19|20)\d\d(-(0[1-9]|1[012]))?$/.test(requested) && requested<=current ? requested : current;
   function chooseMonth(year: number, month: number) {
-    const value = year + "-" + String(month).padStart(2, "0");
+    const value = month === 0 ? String(year) : year + "-" + String(month).padStart(2, "0");
     const url = new URL(window.location.href);
     url.searchParams.set("month", value > current ? current : value);
     window.history.replaceState(null, "", url);
   }
 
-  const now=new Date(selected+"-01T12:00:00");
-  const events=watches.filter(w=>w.watchedDate?.startsWith(selected));
+  const allMonths = selected.length === 4;
+  const now = new Date(selected + (allMonths ? "-01" : "") + "-01T12:00:00");
+  const period = allMonths ? selected : now.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const events=watches.filter(w=>w.watchedDate?.startsWith(selected + "-"));
   const unique=new Set(events.map(w=>w.movieId)).size;
   const minutes=events.reduce((n,w)=>n+(w.runtimeMinutes??0),0);
-  const { topMovie, mostWatchedGenre,highest,average,ranked } = monthInMovies(ratings, watches, now);
+  const { topMovie, mostWatchedGenre,highest,average,ranked } = monthInMovies(ratings, watches, now, allMonths);
   return (
     <section id="month-in-movies" aria-label="Your Month in Movies" className={panelClass("mb-4 p-4 sm:p-5")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-xl font-black text-white">Your Month in Movies</h3>
-        <MonthYearPicker label="Ratings" month={now.getMonth()+1} year={now.getFullYear()}
+        <MonthYearPicker label="Ratings" allowAll month={allMonths ? 0 : now.getMonth()+1} year={now.getFullYear()}
           years={Array.from({length:today.getFullYear()-1899}, (_, i) => today.getFullYear()-i)}
           onChange={chooseMonth} />
       </div>
@@ -95,18 +97,18 @@ function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionP
                 <span className="block text-yellow-300">{Math.round(topMovie.popscore)}%</span>
               </span>
             </Link>
-          </div> : <p className="text-sm text-slate-300">No movies rated yet this month.</p>}
+          </div> : <p className="text-sm text-slate-300">No movies rated yet this {allMonths ? "year" : "month"}.</p>}
           {mostWatchedGenre && <div className={panelClass("min-w-0 p-3")}>
             <h4 className="text-xs font-bold text-slate-300">Most Watched Genre</h4>
             <p className="mt-2 text-sm text-slate-300"><strong className="text-white">{mostWatchedGenre.name}</strong> · <strong className="text-yellow-300">{mostWatchedGenre.count} {mostWatchedGenre.count === 1 ? "movie" : "movies"} watched</strong></p>
           </div>}
         </div>
         <p className="my-3 text-sm text-slate-300">Viewings use recorded watch dates. Unknown dates and missing runtimes are omitted from their totals. Scores use the original rating month and exclude imports.</p>
-        {!events.length && !ranked.length ? <p>No recorded activity this month.</p> : <>
+        {!events.length && !ranked.length ? <p>No recorded activity this {allMonths ? "year" : "month"}.</p> : <>
           {ranked.length > 0 && (
-            <details key={selected} className="group/ratings my-4 rounded-2xl border border-white/10 bg-slate-950/40">
+            <details key={"ratings-" + selected} className="group/ratings my-4 rounded-2xl border border-white/10 bg-slate-950/40">
               <summary className="flex cursor-pointer list-none items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold hover:bg-white/5 focus-visible:outline-yellow-300 [&::-webkit-details-marker]:hidden">
-                <span>Explore monthly ratings<span className="block text-xs font-normal text-slate-400">{now.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</span></span>
+                <span>{allMonths ? "Explore yearly ratings" : "Explore monthly ratings"}<span className="block text-xs font-normal text-slate-400">{period}</span></span>
                 <span className="ml-auto rounded-full bg-white/10 px-2.5 py-1 text-xs tabular-nums">{ranked.length}</span>
                 <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 shrink-0 text-yellow-300 motion-safe:transition-transform group-open/ratings:rotate-180">
                   <path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -124,7 +126,7 @@ function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionP
               </ul>
             </details>
           )}
-          {isOwnProfile&&<RecapActions key={selected} data={{month:selected,count:unique,viewings:events.length,minutes,average,genre:mostWatchedGenre?.name,top:topMovie}}/>}
+          {isOwnProfile&&<RecapActions key={"share-" + selected} data={{month:period,count:unique,viewings:events.length,minutes,average,genre:mostWatchedGenre?.name,top:topMovie}}/>}
         </>}
     </section>
   );

@@ -86,9 +86,10 @@ function primaryGenre(rating: MovieDnaRating) {
   const label = genreLabelForKey(rating.genre).trim();
   return label || rating.genreNames?.[0]?.trim() || "Unknown";
 }
-export function monthInMovies(ratings: MovieDnaRating[], watches: Pick<UserMovieWatch, "movieId" | "watchedDate" | "movieMetadata">[], now: Date) {
-  const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 1).getTime();
+export function monthInMovies(ratings: MovieDnaRating[], watches: Pick<UserMovieWatch, "movieId" | "watchedDate" | "movieMetadata">[], now: Date, allMonths = false) {
+  const firstMonth = allMonths ? 0 : now.getMonth();
+  const start = new Date(now.getFullYear(), firstMonth, 1).getTime();
+  const end = new Date(now.getFullYear(), firstMonth + (allMonths ? 12 : 1), 1).getTime();
   const ranked = ratings.filter(rating => {
     const time = Date.parse(rating.created_at);
     // Imported records have an ingestion timestamp rather than an original rating date.
@@ -98,12 +99,12 @@ export function monthInMovies(ratings: MovieDnaRating[], watches: Pick<UserMovie
   }).sort((a, b) => b.popscore - a.popscore || Date.parse(b.created_at) - Date.parse(a.created_at) ||
     a.movieId.localeCompare(b.movieId) || a.id.localeCompare(b.id));
 
-  const month = String(now.getFullYear()) + "-" + String(now.getMonth() + 1).padStart(2, "0");
+  const prefix = now.getFullYear() + "-" + (allMonths ? "" : String(now.getMonth() + 1).padStart(2, "0") + "-");
   const ratingsByMovie = new Map(ratings.map(rating => [rating.movieId, rating]));
   const seen = new Set<string>();
   const counts = new Map<string, number>();
   for (const watch of watches) {
-    if (watch.watchedDate?.slice(0, 7) !== month || seen.has(watch.movieId)) continue;
+    if (!watch.watchedDate?.startsWith(prefix) || seen.has(watch.movieId)) continue;
     const rating = ratingsByMovie.get(watch.movieId);
     const savedGenre = rating && primaryGenre(rating);
     const genre = savedGenre && savedGenre.toLowerCase() !== "unknown"

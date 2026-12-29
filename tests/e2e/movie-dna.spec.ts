@@ -532,6 +532,7 @@ test("journal filters watch dates and expands the year", async ({page}) => {
 test("selected month limits the ratings list across year changes", async ({page}) => {
   await mockPopFile(page, [
     rating("1",{updated:"2024-12-15T12:00:00Z"}),
+    rating("3",{updated:"2024-05-15T12:00:00Z"}),
     rating("2",{updated:"2025-01-15T12:00:00Z"}),
   ]);
   await page.goto("/profile/movie_fan?tab=stats&month=2024-12");
@@ -539,6 +540,18 @@ test("selected month limits the ratings list across year changes", async ({page}
   const list = card.locator("details");
   await list.locator("summary").click();
   await expect(list.getByRole("link")).toHaveText(["Movie 1"+"80%"]);
+  const month = card.getByLabel("Ratings month");
+  await month.selectOption("5");
+  await expect(list).toHaveCount(1);
+  await expect(list.locator("summary")).toContainText("May 2024");
+  await list.locator("summary").click();
+  await expect(list.getByRole("link")).toHaveText(["Movie 380%"]);
+  await month.selectOption({label:"All months"});
+  await expect(list).toHaveCount(1);
+  await list.locator("summary").click();
+  await expect(list.getByRole("link")).toHaveText(["Movie 180%", "Movie 380%"]);
+  await month.selectOption("12");
+  await expect(list).toHaveCount(1);
   await card.getByLabel("Ratings year").selectOption("2025");
   await expect(list).toHaveCount(0);
   await card.getByLabel("Ratings month").selectOption("1");
