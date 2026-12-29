@@ -496,6 +496,24 @@ test("spoiler reviews stay hidden until revealed", async ({ page })=>{
   await expect(secret).toHaveCount(0);
 });
 
+test("selected month limits the ratings list across year changes", async ({page}) => {
+  await mockPopFile(page, [
+    rating("1",{updated:"2024-12-15T12:00:00Z"}),
+    rating("2",{updated:"2025-01-15T12:00:00Z"}),
+  ]);
+  await page.goto("/profile/movie_fan?tab=stats&month=2024-12");
+  const card = page.getByRole("region",{name:"Your Month in Movies"});
+  const list = card.locator("details");
+  await list.locator("summary").click();
+  await expect(list.getByRole("link")).toHaveText(["Movie 1"+"80%"]);
+  await card.getByLabel("Ratings year").selectOption("2025");
+  await expect(list).toHaveCount(0);
+  await card.getByLabel("Ratings month").selectOption("1");
+  await list.locator("summary").click();
+  await expect(list.getByRole("link")).toHaveText(["Movie 2"+"80%"]);
+  await expect(page).toHaveURL(/month=2025-01/);
+});
+
 test("monthly card wraps its linked poster and title on desktop and mobile", async ({ page }) => {
   const title = "A very long movie title " + "Unbroken".repeat(12);
   await mockPopFile(page, [{ ...rating("155", { updated: new Date().toISOString() }), movieTitle: title, created_at: new Date().toISOString() }]);
@@ -517,7 +535,7 @@ test("monthly card wraps its linked poster and title on desktop and mobile", asy
   for (const width of [1280, 320, 390]) {
     await page.setViewportSize({ width, height: 844 });
     const journal = page.getByRole("region", { name: "Watch Journal" });
-    await expect(journal.getByText(title, { exact: true })).toBeVisible();
+    await expect(journal).toHaveCount(0);
     const movie = await card.getByRole("heading",{name:"Top Movie",exact:true}).boundingBox();
     const genre = await card.getByText("Most Watched Genre").boundingBox();
     expect(width < 640 ? genre!.y > movie!.y : genre!.y === movie!.y).toBeTruthy();
@@ -531,6 +549,13 @@ test("monthly card wraps its linked poster and title on desktop and mobile", asy
   await expect(card.locator("details a").filter({hasText:title})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await summary.press("Enter");
+  await page.getByRole("link",{name:"Watch Journal",exact:true}).click();
+  await expect(page.getByRole("region",{name:"Watch Journal"}).getByText(title,{exact:true})).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading",{name:"Watch Journal"})).toBeVisible();
+  await page.getByRole("navigation",{name:"Stats views"}).getByText("Overview").click();
+  await expect(card).toBeVisible();
   await link.locator("img").click();
   await expect(page).toHaveURL(/-155$/);
 });

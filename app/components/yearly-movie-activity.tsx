@@ -58,6 +58,7 @@ function ActivityMetric({ label, value }: { label: string; value: string | numbe
 }
 
 export default function YearlyMovieActivity({
+  journal = false,
   isOwnProfile,
   ratings,
   username,
@@ -68,6 +69,7 @@ export default function YearlyMovieActivity({
   ratings: UserMovieRating[];
   username: string;
   watches: UserMovieWatch[];
+  journal?: boolean;
   watchesUnavailable?: boolean;
 }) {
   const searchParams = useSearchParams();
@@ -98,20 +100,7 @@ export default function YearlyMovieActivity({
   const knownRuntimes = activity.watches.filter(watch => Boolean(watch.runtimeMinutes)).length;
   const visibleWatches = showAll ? activity.watches : activity.watches.slice(0, 6);
 
-  return (
-    <>
-      <section id="movie-activity" aria-labelledby="annual-activity-heading" className={`${styles.annual} min-w-0 scroll-mt-24 border-b border-white/10 pb-5`}>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-yellow-300">
-              Your year in movies
-            </p>
-            <h2 id="annual-activity-heading" className="mt-1 text-2xl font-black text-white sm:text-3xl">
-              Your {visibleYear}
-            </h2>
-          </div>
-          <div className="flex items-center justify-end gap-2">
-            {selectableYears.length > 1 ? (
+  const yearPicker = selectableYears.length > 1 ? (
               <label className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">
                 <span className="sr-only sm:not-sr-only">Year</span>
                 <span className="relative inline-flex sm:ml-2">
@@ -119,6 +108,9 @@ export default function YearlyMovieActivity({
                   aria-label="Select movie activity year"
                   value={visibleYear}
                   onChange={(event) => {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set("activityYear", event.target.value);
+                    window.history.replaceState(null, "", url);
                     setSelectedYear(Number(event.target.value));
                     setShowAll(false);
                   }}
@@ -133,7 +125,21 @@ export default function YearlyMovieActivity({
                   </svg>
                 </span>
               </label>
-            ) : null}
+            ) : null;
+
+  return !journal ? (
+      <section id="movie-activity" aria-labelledby="annual-activity-heading" className={`${styles.annual} min-w-0 scroll-mt-24 border-b border-white/10 pb-5`}>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1">
+          <div>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-yellow-300">
+              Your year in movies
+            </p>
+            <h2 id="annual-activity-heading" className="mt-1 text-2xl font-black text-white sm:text-3xl">
+              Your {visibleYear}
+            </h2>
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            {yearPicker}
             {isOwnProfile && activity.totalWatches > 0 ? <ShareMovieActivityButton
               activity={activity}
               isOwnProfile={isOwnProfile}
@@ -190,10 +196,11 @@ export default function YearlyMovieActivity({
           </div>
         )}
       </section>
-
+  ) : (
       <section aria-labelledby="recent-watches-heading" className={styles.watches}>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="recent-watches-heading" className="text-xl font-black text-white">Watch Journal</h2>
+          {yearPicker ?? <span className="text-yellow-300">{visibleYear}</span>}
           {activity.watches.length > 6 ? (
             <button
               type="button"
@@ -260,6 +267,5 @@ export default function YearlyMovieActivity({
           </p>
         ) : null}
       </section>
-    </>
   );
 }

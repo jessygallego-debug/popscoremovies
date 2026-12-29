@@ -55,7 +55,13 @@ function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionP
   const today=new Date();
   const current=today.getFullYear()+"-"+String(today.getMonth()+1).padStart(2,"0");
   const requested=useSearchParams().get("month");
-  const [selected,setSelected]=useState(requested && /^(19|20)\d\d-(0[1-9]|1[012])$/.test(requested) && requested<=current ? requested : current);
+  const selected = requested && /^(19|20)\d\d-(0[1-9]|1[012])$/.test(requested) && requested<=current ? requested : current;
+  function chooseMonth(year: number, month: number) {
+    const value = year + "-" + String(month).padStart(2, "0");
+    const url = new URL(window.location.href);
+    url.searchParams.set("month", value > current ? current : value);
+    window.history.replaceState(null, "", url);
+  }
 
   const now=new Date(selected+"-01T12:00:00");
   const events=watches.filter(w=>w.watchedDate?.startsWith(selected));
@@ -64,9 +70,27 @@ function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionP
   const { topMovie, mostWatchedGenre,highest,average,ranked } = monthInMovies(ratings, watches, now);
   return (
     <section id="month-in-movies" aria-label="Your Month in Movies" className={panelClass("mb-4 p-4 sm:p-5")}>
-      <h3 className="text-xl font-black text-white">Your Month in Movies</h3>
-      <label className="mt-3 block text-sm">Month <input type="month" className="min-h-11 rounded-lg bg-slate-800 px-2" value={selected} max={current} onChange={e=>{if(e.target.value && e.target.validity.valid){setSelected(e.target.value)}}}/></label>
-      <p className="mt-1 text-sm text-slate-400">{now.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-xl font-black text-white">Your Month in Movies</h3>
+        <div className="flex max-w-full items-center divide-x divide-white/15 rounded-xl border border-white/15 bg-slate-950 text-sm font-bold text-yellow-300">
+          <select aria-label="Ratings month" value={now.getMonth()+1}
+            onChange={e => chooseMonth(now.getFullYear(), Number(e.target.value))}
+            className="min-h-11 min-w-0 rounded-l-xl bg-slate-950 px-2 focus-visible:outline-yellow-300">
+            {Array.from({length:12}, (_, i) => (
+              <option key={i} value={i+1} disabled={now.getFullYear() === today.getFullYear() && i > today.getMonth()}>
+                {new Date(2000,i,1).toLocaleString("en-US",{month:"long"})}
+              </option>
+            ))}
+          </select>
+          <select aria-label="Ratings year" value={now.getFullYear()}
+            onChange={e => chooseMonth(Number(e.target.value), now.getMonth()+1)}
+            className="min-h-11 min-w-0 rounded-r-xl bg-slate-950 px-2 focus-visible:outline-yellow-300">
+            {Array.from({length:today.getFullYear()-1899}, (_, i) => (
+              <option key={i}>{today.getFullYear()-i}</option>
+            ))}
+          </select>
+        </div>
+      </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className={panelClass("p-3 sm:col-span-2")}>
             <p>{unique} unique films · {events.length} viewings</p>
@@ -96,7 +120,7 @@ function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionP
           {ranked.length > 0 && (
             <details key={selected} className="group/ratings my-4 rounded-2xl border border-white/10 bg-slate-950/40">
               <summary className="flex cursor-pointer list-none items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold hover:bg-white/5 focus-visible:outline-yellow-300 [&::-webkit-details-marker]:hidden">
-                Explore monthly ratings
+                <span>Explore monthly ratings<span className="block text-xs font-normal text-slate-400">{now.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</span></span>
                 <span className="ml-auto rounded-full bg-white/10 px-2.5 py-1 text-xs tabular-nums">{ranked.length}</span>
                 <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 shrink-0 text-yellow-300 motion-safe:transition-transform group-open/ratings:rotate-180">
                   <path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
