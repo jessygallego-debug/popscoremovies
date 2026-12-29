@@ -1,7 +1,9 @@
 "use client";
 
+import RecapActions from "./recap-actions";
 import ModalSurface from "@/app/components/modal-surface";
 import Link from "next/link";
+import {useSearchParams} from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import MobileFilterMenu from "@/app/components/mobile-filter-menu";
@@ -49,14 +51,28 @@ function insightGenre(dna: MovieDnaResult) {
   return dna.favoriteGenre ?? dna.mostRatedGenre;
 }
 
-function MonthInMovies({ ratings, watches }: Pick<MovieDnaSectionProps, "ratings" | "watches">) {
-  const now = new Date();
-  const { topMovie, mostWatchedGenre } = monthInMovies(ratings, watches, now);
+function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionProps, "ratings" | "watches" | "isOwnProfile">) {
+  const today=new Date();
+  const current=today.getFullYear()+"-"+String(today.getMonth()+1).padStart(2,"0");
+  const requested=useSearchParams().get("month");
+  const [selected,setSelected]=useState(requested && /^(19|20)\d\d-(0[1-9]|1[012])$/.test(requested) && requested<=current ? requested : current);
+
+  const now=new Date(selected+"-01T12:00:00");
+  const events=watches.filter(w=>w.watchedDate?.startsWith(selected));
+  const unique=new Set(events.map(w=>w.movieId)).size;
+  const minutes=events.reduce((n,w)=>n+(w.runtimeMinutes??0),0);
+  const { topMovie, mostWatchedGenre,highest,average,ranked } = monthInMovies(ratings, watches, now);
   return (
-    <section aria-label="Your Month in Movies" className={panelClass("mb-4 p-4 sm:p-5")}>
+    <section id="month-in-movies" aria-label="Your Month in Movies" className={panelClass("mb-4 p-4 sm:p-5")}>
       <h3 className="text-xl font-black text-white">Your Month in Movies</h3>
+      <label className="mt-3 block text-sm">Month <input type="month" className="min-h-11 rounded-lg bg-slate-800 px-2" value={selected} max={current} onChange={e=>{if(e.target.value && e.target.validity.valid){setSelected(e.target.value)}}}/></label>
       <p className="mt-1 text-sm text-slate-400">{now.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className={panelClass("p-3 sm:col-span-2")}>
+            <p>{unique} unique films · {events.length} viewings</p>
+            <p>{minutes?minutes+" known minutes":"Runtime unavailable"} · {average===null?"No eligible scores":average+"% average"}</p>
+            {highest && <p>Highest rated genre · {highest.name} {Math.round(highest.average)}% ({highest.count})</p>}
+          </div>
           {topMovie ? <div className={panelClass("min-w-0 p-3")}>
             <h4 className="text-xs font-bold text-slate-300">Top Movie</h4>
             <Link href={movieHref({ id: topMovie.movieId, title: topMovie.movieTitle })}
@@ -75,7 +91,13 @@ function MonthInMovies({ ratings, watches }: Pick<MovieDnaSectionProps, "ratings
             <p className="mt-2 text-sm text-slate-300"><strong className="text-white">{mostWatchedGenre.name}</strong> · <strong className="text-yellow-300">{mostWatchedGenre.count} {mostWatchedGenre.count === 1 ? "movie" : "movies"} watched</strong></p>
           </div>}
         </div>
-
+        <p className="mt-3 text-sm text-slate-300">Viewings use recorded watch dates. Unknown dates and missing runtimes are omitted from their totals. Scores use the original rating month and exclude imports.</p>
+        {!events.length && !ranked.length ? <p>No recorded activity this month.</p> : <>
+          <details><summary className="cursor-pointer py-3">Explore monthly ratings ({ranked.length})</summary>
+            {ranked.map(r=><Link className="block break-words py-3 text-yellow-300" key={r.id} href={movieHref({id:r.movieId,title:r.movieTitle})}>{r.movieTitle} · {r.popscore}%</Link>)}
+          </details>
+          {isOwnProfile&&<RecapActions key={selected} data={{month:selected,count:unique,viewings:events.length,minutes,average,genre:mostWatchedGenre?.name,top:topMovie}}/>}
+        </>}
     </section>
   );
 }
@@ -438,7 +460,7 @@ export default function MovieDnaSection({
       </div>
 
       <div className="mt-2.5 sm:mt-4">
-        <MonthInMovies ratings={ratings} watches={watches} />
+        <MonthInMovies ratings={ratings} watches={watches} isOwnProfile={isOwnProfile}/>
         {count < 5 ? (
           <UnlockCard count={count} />
         ) : (

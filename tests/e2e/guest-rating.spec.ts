@@ -128,6 +128,9 @@ test.describe("guest rating with isolated movie and account fixtures", () => {
     await page.reload();
     await expect(page.getByRole("heading", { name: "40%" })).toBeVisible();
     state.failSave = false;
+    await page.getByRole("button",{name:"Add an optional review"}).click();
+    await page.getByLabel("Movie review",{exact:true}).fill("The hidden ending");
+    await page.getByRole("checkbox",{name:"This review contains spoilers"}).check();
     await page.getByRole("button", { name: "Save my score" }).evaluate(button => {
       (button as HTMLButtonElement).click();
       (button as HTMLButtonElement).click();
@@ -138,6 +141,7 @@ test.describe("guest rating with isolated movie and account fixtures", () => {
     expect(state.ratingWrites).toBe(2);
     expect(state.watchWrites).toBe(1);
     expect(state.rating?.popscore).toBe(40);
+    expect(state.rating?.reviewComment).toBe("[Spoiler] The hidden ending");
     await page.getByRole("link", { name: "Done" }).click();
     await expect(page).toHaveURL(/\/$/);
     await page.goto("/rate?movie=155");
@@ -161,7 +165,11 @@ test.describe("guest rating with isolated movie and account fixtures", () => {
     await expect(page.getByRole("heading", { name: "Create Your PopFile" })).toBeVisible();
     await page.getByPlaceholder("you@example.com").fill("fixture@example.test");
     await page.getByPlaceholder("Password", { exact: true }).fill("test-password");
-    await page.getByRole("button", { name: "Create Account", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Create Account", exact: true })).toBeEnabled();
+    await page.getByRole("button", { name: "Show password" }).click();
+    await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("type", "text");
+    await page.getByRole("button", { name: "Hide password" }).click();
+    await page.getByLabel("Password", { exact: true }).press("Enter");
     await expect(page.getByText(/Check your email to confirm/)).toBeVisible();
     const callback = new URL(state.redirect);
     const resume = callback.searchParams.get("returnTo");
@@ -270,10 +278,10 @@ test.describe("guest rating with isolated movie and account fixtures", () => {
     const unselectedGenre = page.getByRole("button", { name: /^(Comedy|Drama)$/, pressed: false });
     page.once("dialog", dialog => dialog.dismiss());
     await unselectedGenre.click();
-    await expect(page.getByRole("status")).toHaveText("1 of 5 answered");
+    await expect(page.getByRole("status")).toHaveText("1 of 5 answered. Answer every question to see your score.");
     page.once("dialog", dialog => dialog.accept());
     await unselectedGenre.click();
-    await expect(page.getByRole("status")).toHaveText("0 of 5 answered");
+    await expect(page.getByRole("status")).toHaveText("0 of 5 answered. Answer every question to see your score.");
 
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 800 });
@@ -296,4 +304,54 @@ test.describe("guest rating with isolated movie and account fixtures", () => {
     await expect(page.getByText(/That draft is unavailable/)).toBeVisible();
     await expect(page.getByRole("button", { name: "See my score" })).toBeDisabled();
   });
+});
+
+test("member request queue denies unauthenticated and non-admin access",async({request})=>{
+ const path="/api/admin/member-requests";
+ expect((await request.get(path)).status()).toBe(401);
+ const headers={Authorization:"Bearer fixture-token"};
+ expect((await request.get(path,{headers})).status()).toBe(403);
+ expect((await request.patch(path,{headers,data:{status:"resolved"}})).status()).toBe(403);
+});
+
+test("Watchlist filters require matching dates and known runtimes",async({page,context})=>{
+ await mockAccount(context);
+ await page.addInitScript(()=>localStorage.setItem("popscore_supabase_session",JSON.stringify({access_token:"fixture-token"})));
+ await page.route("**/rest/v1/watchlist?*",route=>route.fulfill({json:["2000-01-01","2001-02-01","2099-02-01"].map((release_date,i)=>({id:String(i+1),movie_id:String(i+1),movie_title:["Short movie","Long movie","Future movie"][i],release_date,created_at:"2025-01-01",user_id:"member",genre_names:[]}))}));
+ await page.route("**/api/streaming?*",route=>route.fulfill({json:{providers:[],results:[{id:"1",coverage:{runtime:82,offers:[]}},{id:"2",coverage:{runtime:152,offers:[]}},{id:"3",coverage:null}]}}));
+ await page.goto("/watchlist");
+ const short=page.getByRole("heading",{name:"Short movie"});
+ const long=page.getByRole("heading",{name:"Long movie"});
+ const future=page.getByRole("heading",{name:"Future movie"});
+ await expect(short).toBeVisible();await expect(long).toBeVisible();await expect(future).toBeVisible();
+ await page.getByLabel("Coming soon",{exact:true}).check();
+ await expect(future).toBeVisible();await expect(short).toHaveCount(0);await expect(long).toHaveCount(0);
+ await page.getByLabel("Coming soon",{exact:true}).uncheck();
+ await page.getByLabel("Release year",{exact:true}).selectOption("2001");
+ await expect(long).toBeVisible();await expect(future).toHaveCount(0);await expect(short).toHaveCount(0);
+ await page.getByLabel("Release year",{exact:true}).selectOption("");
+ await page.getByLabel("Maximum runtime",{exact:true}).selectOption("90");
+ await expect(short).toBeVisible();await expect(future).toHaveCount(0);await expect(long).toHaveCount(0);
+});
+
+test("annual goal counts unique dated titles and monthly reminders are opt-in",async({page,context})=>{
+ await mockAccount(context);
+ await page.addInitScript(()=>localStorage.setItem("popscore_supabase_session",JSON.stringify({access_token:"fixture-token"})));
+ const date=new Date();
+ const first=(offset:number)=>new Date(date.getFullYear(),date.getMonth()+offset,1,12).toISOString().slice(0,10);
+ await page.route("**/rest/v1/user_movie_watches?*",route=>route.fulfill({json:[{movie_id:"155",watched_date:first(0)},{movie_id:"155",watched_date:first(0)},{movie_id:"155",watched_date:first(-1)}]}));
+ await page.goto("/");
+ await expect(page.getByText(/1 unique film watched/)).toBeVisible();
+ const reminder=page.getByRole("link",{name:/recap is ready/});
+ await expect(reminder).toHaveCount(0);
+ await page.getByText("Annual goal & reminders").click();
+ await page.getByLabel(/Unique films to watch in/).fill("10");
+ await page.getByLabel(/Show a monthly recap reminder/).check();
+ await page.getByRole("button",{name:"Save preferences"}).click();
+ await expect(page.getByText(/1 of 10 unique films watched/)).toBeVisible();
+ await expect(reminder).toBeVisible();
+ await page.getByRole("button",{name:"Dismiss",exact:true}).click();
+ await page.reload();
+ await expect(page.getByText(/1 of 10 unique films watched/)).toBeVisible();
+ await expect(reminder).toHaveCount(0);
 });

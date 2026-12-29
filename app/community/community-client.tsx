@@ -1,5 +1,8 @@
 "use client";
 
+import SpoilerText from "@/app/components/spoiler-text";
+import { hasSpoiler } from "@/lib/review-comments";
+
 import ModalSurface from "@/app/components/modal-surface";
 import Image from "next/image";
 import EmojiIcon from "@/app/components/emoji-icon";
@@ -48,7 +51,7 @@ import {
   getProfileByUserId,
   getRecentCommunityRatings,
   getRecentRatingsForUsers,
-  getSupabaseAccessToken,
+  getSupabaseAccessToken, submitMemberRequest, getBlockedMembers, changeBlock,
   getTopReviewers,
   type CommunityRatingFeedItem,
   type DiscoverableUserSummary,
@@ -302,7 +305,7 @@ function feedPostMatchesMovieSearch(post: CommunityFeedPost, query: string) {
   return [
     post.movie.title,
     post.activity,
-    post.comment ?? "",
+    hasSpoiler(post.comment) ? "" : post.comment ?? "",
     ...post.genres,
   ].some((value) => value.toLowerCase().includes(normalizedQuery));
 }
@@ -319,7 +322,7 @@ function discussionMatchesSearch(
 
   return [
     discussion.title,
-    discussion.body,
+    discussion.isSpoiler ? "" : discussion.body,
     discussion.movieTitle,
     discussion.movieYear,
     discussion.type,
@@ -1416,11 +1419,14 @@ function CommunityFeedCard({
   mentionableUsers: MentionableUser[];
   post: CommunityFeedPost;
 }) {
+  const [hidden,setHidden]=useState(false);
+  const [notice,setNotice]=useState("");
   const isCommentPost = Boolean(post.replyLink);
   const [isReviewExpanded, setIsReviewExpanded] = useState(false);
   const isOwnPost = Boolean(
     currentUserId && post.user.userId && post.user.userId === currentUserId
   );
+  if(hidden)return <button className="min-h-11 text-yellow-300" onClick={()=>setHidden(false)}>Post hidden · Undo</button>;
   const shouldShowReviewToggle = Boolean(post.comment && post.comment.length > 140);
   const shouldClampReview = shouldShowReviewToggle && !isReviewExpanded;
 
@@ -1460,13 +1466,25 @@ function CommunityFeedCard({
                 <span>{post.timestamp}</span>
               </p>
             </div>
-            <button
-              type="button"
-              aria-label="More options"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-xl font-black text-slate-500 transition hover:bg-white/10 hover:text-yellow-300"
-            >
-              ...
-            </button>
+            <details className="relative">
+              <summary aria-label="More options" className="grid min-h-11 min-w-11 cursor-pointer place-items-center text-yellow-300">•••</summary>
+              <div className="absolute right-0 z-20 grid w-48 rounded-xl border border-white/20 bg-slate-950 p-3 text-sm shadow-xl">
+                <a className="py-3" href={communityMovieHref(post.movie.fallbackMovieId,post.movie.title)}>View movie</a>
+                <button className="py-3 text-left" onClick={()=>setHidden(true)}>Hide this post</button>
+                {!isOwnPost && <button className="py-3 text-left" onClick={async ()=>{
+                  const reason=prompt("Why are you reporting this post?");
+                  if(!reason?.trim())return;
+                  try{await submitMemberRequest("report",("Post "+post.id+" · "+reason.trim()).slice(0,500));setNotice("Sent for review.")}
+                  catch{setNotice("Report not sent. Sign in or try again later.")}
+                }}>Report post</button>}
+                {!isOwnPost && currentUserId && post.user.userId && <button className="py-3 text-left" onClick={async()=>{
+                  if(!post.user.userId || !confirm("Hide this member’s feed posts and prevent new follows between you? Existing follows stay in place."))return;
+                  try{await changeBlock(currentUserId,post.user.userId,true);setHidden(true)}
+                  catch{setNotice("Could not block this member. Try again later.")}
+                }}>Block member</button>}
+                <span role="status">{notice}</span>
+              </div>
+            </details>
           </div>
           {post.user.userId && !isOwnPost ? (
             <FollowButton
@@ -1511,7 +1529,7 @@ function CommunityFeedCard({
                   </p>
                 </div>
               ) : null}
-              {post.comment ? (
+              {post.comment && hasSpoiler(post.comment) ? <SpoilerText text={post.comment}/> : post.comment ? (
                 <div className="mt-1.5">
                   <p
                     className={`max-w-2xl text-sm font-semibold leading-5 text-slate-300 ${
@@ -1601,7 +1619,20 @@ function FeedPostsList({
   mentionableUsers: MentionableUser[];
   posts: CommunityFeedPost[];
 }) {
-  if (posts.length === 0) {
+  const [blocks,setBlocks]=useState<{owner:string;ids:Set<string>}>();
+  useEffect(()=>{
+    if(!currentUserId)return;
+    let current=true;
+    const id=currentUserId;
+    function refresh(){
+      void getBlockedMembers(id).then(ids=>{if(current)setBlocks({owner:id,ids:new Set(ids)})}).catch(()=>{});
+    }
+    refresh();
+    window.addEventListener("popscore:blocks",refresh);
+    return ()=>{current=false;window.removeEventListener("popscore:blocks",refresh)};
+  },[currentUserId]);
+  const visiblePosts=blocks && blocks.owner===currentUserId ? posts.filter(p=>!p.user.userId || !blocks.ids.has(p.user.userId)):posts;
+  if (visiblePosts.length === 0) {
     return (
       <section className={cardClass("p-6 text-sm font-bold text-slate-300")}>
         {emptyMessage}
@@ -1611,7 +1642,7 @@ function FeedPostsList({
 
   return (
     <>
-      {posts.map((post) => (
+      {visiblePosts.map((post) => (
         <CommunityFeedCard
           key={post.id}
           currentUserId={currentUserId}

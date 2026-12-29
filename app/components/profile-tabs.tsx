@@ -1,5 +1,8 @@
 "use client";
 
+import SpoilerText from "@/app/components/spoiler-text";
+
+
 import ModalSurface from "@/app/components/modal-surface";
 import Link from "next/link";
 import Image from "next/image";
@@ -1098,7 +1101,7 @@ function ReviewsHistory({ ratings }: { ratings: UserMovieRating[] }) {
             <h3 className="line-clamp-1 font-black text-white">{rating.movieTitle}</h3>
             <p className="mt-1 text-sm font-black text-yellow-300">{rating.popscore}% PopScore</p>
             <p className="mt-2 line-clamp-4 text-sm font-bold leading-5 text-slate-300">
-              “{rating.reviewComment}”
+              <SpoilerText text={rating.reviewComment ?? ""}/>
             </p>
           </div>
         </article>

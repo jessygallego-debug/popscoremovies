@@ -1,4 +1,5 @@
 "use client";
+import {track} from "@vercel/analytics";
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -42,7 +43,7 @@ export default function AddToWatchlistButton({ movie, className, variant = "text
     setIsError(false);
     try {
       if (isOnWatchlist) await removeFromWatchlist(movie.movieId);
-      else await addToWatchlist(movie);
+      else {await addToWatchlist(movie);track("watchlist_added");}
       setStatus(isOnWatchlist ? "Removed from Watchlist" : "Added to Watchlist");
     } catch (error) {
       setIsError(true);

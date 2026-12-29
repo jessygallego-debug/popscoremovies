@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  async redirects() {
+    return [{ source: "/in-flight/:path*", destination: "/discover", permanent: true }];
+  },
   images: {
     minimumCacheTTL: 2678400,
     qualities: [75],

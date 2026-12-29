@@ -1,4 +1,5 @@
 "use client";
+import {track} from "@vercel/analytics";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -19,6 +20,13 @@ type MovieSearchProps = {
 };
 
 export default function MovieSearch({ compact = false, simple = false, genreId, initialQuery }: MovieSearchProps) {
+  const [recent,setRecent]=useState<string[]>([]);
+  function readRecent():string[]{
+    try{
+      const values=JSON.parse(sessionStorage.getItem("popscore:searches")??"[]");
+      return Array.isArray(values)?values.filter(v=>typeof v==="string").slice(0,5):[];
+    }catch{return []}
+  }
   const [query, setQuery] = useState(initialQuery);
   const [suggestions, setSuggestions] = useState<MovieSuggestion[]>([]);
   const [collections, setCollections] = useState<Array<{ id: number; name: string }>>([]);
@@ -75,10 +83,15 @@ export default function MovieSearch({ compact = false, simple = false, genreId, 
 
   return (
     <form
+      onSubmit={()=>{
+        const term=query.trim();
+        if(term)track("movie_search");
+        if(term)try{sessionStorage.setItem("popscore:searches",JSON.stringify([term,...readRecent().filter(v=>v!==term)].slice(0,5)))}catch{}
+      }}
       className={compact ? "relative z-[1200] hidden min-w-0 max-w-md flex-1 xl:block" : "relative z-[1200] flex max-w-4xl flex-col gap-2 sm:flex-row sm:gap-3"}
       action="/"
       role="search"
-      onFocus={() => setIsFocused(true)}
+      onFocus={() => {setRecent(readRecent());setIsFocused(true)}}
       onBlur={(event) => {
         const form = event.currentTarget;
         if (form.contains(event.relatedTarget as Node | null)) return;
@@ -123,6 +136,7 @@ export default function MovieSearch({ compact = false, simple = false, genreId, 
 
         {showSuggestions ? (
           <div className="absolute left-0 right-0 top-full z-[1300] mt-2 overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl shadow-black">
+            {suggestions.length>0 && <p className="px-4 pt-3 text-xs font-bold text-yellow-300">Movies</p>}
             {suggestions.map((movie) => {
               const releaseDate = movie.releaseDate
                 ? formatReleaseMonthYear(movie.releaseDate)
@@ -144,6 +158,7 @@ export default function MovieSearch({ compact = false, simple = false, genreId, 
                 </Link>
               );
             })}
+            {collections.length>0 && <p className="px-4 pt-3 text-xs font-bold text-yellow-300">Collections</p>}
             {collections.map(collection => (
               <Link
                 key={`collection-${collection.id}`}
@@ -165,6 +180,10 @@ export default function MovieSearch({ compact = false, simple = false, genreId, 
       >
         Search
       </button> : null}
+      {isFocused && !query && recent.length>0 && <div className="flex flex-wrap items-center gap-3 rounded-xl bg-slate-950 px-3 text-sm">Recent
+        {recent.map(term=><button type="button" className="min-h-11" key={term} onClick={()=>setQuery(term)}>{term}</button>)}
+        <button type="button" className="min-h-11 text-yellow-300" onClick={()=>{try{sessionStorage.removeItem("popscore:searches")}catch{}setRecent([])}}>Clear history</button>
+      </div>}
     </form>
   );
 }

@@ -1879,3 +1879,40 @@ export async function removeFromWatchlist(movieId: string, expectedUserId?: stri
   });
   return true;
 }
+
+export async function submitMemberRequest(kind:"report"|"support"|"deletion",subject:string){
+  const token=await getSupabaseAccessToken();
+  if(!token) throw new Error("Sign in first.");
+  await supabaseFetch("/member_requests",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({kind,subject})},token);
+}
+
+export type Visibility = {hide_profile:boolean;hide_watchlist:boolean;hide_journal:boolean};
+export async function getVisibility(userId:string){
+ const rows=await supabaseFetch<Visibility[]>("/member_visibility?select=hide_profile,hide_journal,hide_watchlist&user_id=eq."+encodeURIComponent(userId));
+ return rows[0]??null;
+}
+export async function setVisibility(userId:string,settings:Visibility,exists:boolean){
+ const token=await getSupabaseAccessToken();
+ if(!token || (await getCurrentUser(token))?.id!==userId) throw Error("Account changed");
+ const rows=await supabaseFetch<Visibility[]>(exists?"/member_visibility?user_id=eq."+encodeURIComponent(userId):"/member_visibility",{
+   method:exists?"PATCH":"POST",headers:{Prefer:"return=representation"},body:JSON.stringify(settings)
+ },token);
+ if(!rows?.length)throw Error("No settings saved");
+}
+export async function getBlockedMembers(userId:string){
+ const rows=await supabaseFetch<{blocked_id:string}[]>("/member_blocks?select=blocked_id&user_id=eq."+encodeURIComponent(userId));
+ return rows.map(r=>r.blocked_id);
+}
+export async function changeBlock(userId:string,target:string,block:boolean){
+ const token=await getSupabaseAccessToken();
+ if(!token || (await getCurrentUser(token))?.id!==userId)throw Error("Account changed");
+ if(block)await supabaseFetch("/member_blocks",{method:"POST",body:JSON.stringify({blocked_id:target})},token);
+ else await supabaseFetch("/member_blocks?user_id=eq."+encodeURIComponent(userId)+"&blocked_id=eq."+encodeURIComponent(target),{method:"DELETE"},token);
+ window.dispatchEvent(new Event("popscore:blocks"));
+}
+
+export function getJournalDates(userId:string,from:string,to:string){
+ return fetchAllProfileRows<{movie_id:string;watched_date:string}>(
+   "/user_movie_watches?"+new URLSearchParams([["user_id","eq."+userId],["watched_date","gte."+from],["watched_date","lt."+to],["select","movie_id,watched_date"],["order","watched_date.desc,id.asc"]])
+ );
+}

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import AuthRedirectHandler from "@/app/components/auth-redirect-handler";
@@ -95,6 +96,9 @@ export default function RootLayout({
             {children}
           </WatchlistMembershipProvider>
         </PopFileProvider>
+        <footer className="mt-auto flex flex-wrap justify-center gap-x-5 p-5 text-sm text-slate-300">
+          {Object.entries({privacy:"Privacy & visibility",terms:"Community guidelines",support:"Support & deletion",credits:"Credits"}).map(([id,label])=><Link className="inline-flex min-h-11 items-center hover:underline" key={id} href={"/help#"+id}>{label}</Link>)}
+        </footer>
         <Analytics />
       </body>
     </html>

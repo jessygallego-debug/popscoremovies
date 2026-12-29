@@ -94,6 +94,7 @@ test("monthly winners use original rating dates and distinct movies watched this
     watch("5", "2026-12-31", "Comedy"), watch("6", "2026-12-01", "Comedy"),
     watch("7", "2026-11-30", "Action"), watch("8", "2027-01-01", "Action"),
   ];
+  expect(monthInMovies(excluded, [], now).average).toBeNull();
   expect(monthInMovies(excluded, [], now).topMovie).toBeUndefined();
   const solo = row("4", 92.4, "horror");
   expect(monthInMovies([solo], watches.slice(0, 2), now).mostWatchedGenre).toEqual({ name: "Horror", count: 1 });
@@ -122,7 +123,7 @@ test("spotlight uses actual genre-question evidence and ignores incomplete and i
 test("public Movie DNA example starts the guest rating flow", async ({ page }) => {
   test.skip(!process.env.PLAYWRIGHT_GUEST_RATING_FIXTURE, "Requires the isolated movie catalog");
   await page.goto("/");
-  const example = page.getByRole("region", { name: "Action sequences stand out in your favorites" });
+  const example = page.getByRole("region", { name: "Illustrative PopFile" });
   await expect(example.getByText(/Illustrative ratings/)).toBeVisible();
   await expect(example.getByRole("link", { name: "The Dark Knight (2008)" })).toHaveAttribute("href", /the-dark-knight-155/);
   await expect(example.getByRole("link", { name: "Rate a movie", exact: true })).toHaveAttribute("href", /movie=155/);
@@ -296,6 +297,7 @@ async function mockPopFile(
   page: Page,
   movieRatings: MovieDnaRating[],
   options: {
+    review?: string;
     followDelayMs?: number;
     isFollowing?: boolean;
     profileUserId?: string;
@@ -388,7 +390,7 @@ async function mockPopFile(
         rating_source: item.ratingSource,
         ratings: item.ratings,
         release_date: item.releaseDate,
-        review_comment: null,
+        review_comment: options.review ?? null,
         updated_at: item.updated_at,
         user_id: profileUserId,
         weights: item.weights,
@@ -485,6 +487,19 @@ test("owner previews one genuine spotlight and shares or downloads a private Sto
   await expect(page.locator("#movie-dna").getByRole("link", { name: "Rate a movie", exact: true })).toHaveAttribute("href", "/#rate-movie-search");
 });
 
+test("spoiler reviews stay hidden until revealed", async ({ page })=>{
+  await mockPopFile(page,browserRatings.slice(0,1),{review:"[Spoiler] The ending is a dream"});
+  await page.goto("/profile/movie_fan?tab=reviews");
+  const reveal=page.getByRole("button",{name:"Reveal Spoiler"});
+  await expect(reveal).toBeVisible();
+  const secret=page.getByText(/The ending is a dream/);
+  await expect(secret).toHaveCount(0);
+  await reveal.click();
+  await expect(secret).toBeVisible();
+  await page.getByRole("button",{name:"Hide Spoiler"}).click();
+  await expect(secret).toHaveCount(0);
+});
+
 test("monthly card wraps its linked poster and title on desktop and mobile", async ({ page }) => {
   const title = "A very long movie title " + "Unbroken".repeat(12);
   await mockPopFile(page, [{ ...rating("155", { updated: new Date().toISOString() }), movieTitle: title, created_at: new Date().toISOString() }]);
@@ -507,11 +522,21 @@ test("monthly card wraps its linked poster and title on desktop and mobile", asy
     await page.setViewportSize({ width, height: 844 });
     const journal = page.getByRole("region", { name: "Watch Journal" });
     await expect(journal.getByText(title, { exact: true })).toBeVisible();
-    const movie = await card.getByText("Top Movie").boundingBox();
+    const movie = await card.getByRole("heading",{name:"Top Movie",exact:true}).boundingBox();
     const genre = await card.getByText("Most Watched Genre").boundingBox();
     expect(width < 640 ? genre!.y > movie!.y : genre!.y === movie!.y).toBeTruthy();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await link.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  for(const [format,height] of [["portrait",1350],["Story",1920]] as const){
+    const ready=page.waitForEvent("download");
+    await card.getByRole("button",{name:"Download "+format}).click();
+    const file=await ready;
+    const path=join(process.cwd(),"artifacts",file.suggestedFilename());
+    await file.saveAs(path);
+    const bytes=readFileSync(path);
+    expect(bytes.readUInt32BE(16)).toBe(1080);
+    expect(bytes.readUInt32BE(20)).toBe(height);
   }
   await link.locator("img").click();
   await expect(page).toHaveURL(/-155$/);
@@ -699,7 +724,7 @@ test("renders the full Movie DNA, links, filters, and share/download controls", 
   await page.setViewportSize({ width: 1280, height: 720 });
 
   const topFive = page
-    .getByRole("heading", { name: "My Top 5 Movies of All Time" })
+    .getByRole("heading", { name: "My Top 5 Movies", exact:true })
     .locator("xpath=ancestor::section[1]");
   await expect(topFive).toBeVisible();
   await expect(topFive.getByRole("link")).toHaveCount(3);
@@ -751,10 +776,11 @@ test("renders the full Movie DNA, links, filters, and share/download controls", 
   await page.getByRole("button", { name: "Share My Movie DNA" }).click();
   const shareDialog = page.getByRole("dialog", { name: "Share Movie DNA" });
   await expect(shareDialog).toBeVisible();
-  await expect(shareDialog.getByText("Favorite Genre", { exact: true })).toBeVisible();
+  await expect(shareDialog.getByText("Highest-Rated Genre", { exact: true })).toBeVisible();
   await expect(shareDialog.getByText("Most Rated Genres", { exact: true })).toBeVisible();
   await expect(shareDialog.getByText("You Love", { exact: true })).toBeVisible();
   await expect(shareDialog.getByText("Your Movie Personality", { exact: true })).toBeVisible();
+  await expect(shareDialog.getByText("Average PopScore", { exact: true })).toBeVisible();
   await expect(shareDialog.getByText("My Top 5 Movies of All Time", { exact: true })).toBeVisible();
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download Image" }).click();
@@ -886,18 +912,18 @@ test("distinctive DNA persists only its owner's history and keeps sharing consis
   });
   await page.goto("/profile/movie_fan#movie-dna");
   const section = page.locator("#movie-dna");
-  await expect(section.getByRole("heading", { name: "The Comfort Watcher", exact: true })).toBeVisible();
-  await expect(section.getByText("Horror Movies", { exact: true })).toBeVisible();
+  await expect(section.getByRole("heading", { name: "Your Movie DNA", exact: true })).toBeVisible();
+  await expect(section.getByText("Highest-Rated Genre", { exact: true })).toBeVisible();
   await expect.poll(() => writes.length).toBe(1);
-  expect(writes[0]).toMatchObject({ user_id: "user-1", personality: "The Comfort Watcher", rating_count: 40, algorithm_version: 2 });
+  expect(writes[0]).toMatchObject({ user_id: "user-1", personality: "The Comfort Watcher", rating_count: 40, algorithm_version: 3 });
   expect(writes[0].input_fingerprint).toMatch(/^[a-f0-9]{64}$/);
   await page.reload();
-  await expect(section.getByRole("heading", { name: "The Comfort Watcher", exact: true })).toBeVisible();
+  await expect(section.getByRole("heading", { name: "Your Movie DNA", exact: true })).toBeVisible();
   await expect.poll(() => writes.length).toBe(1);
   await page.getByRole("button", { name: "Share My Movie DNA" }).click();
   const share = page.getByRole("dialog", { name: "Share Movie DNA" });
   await expect(share.getByText("The Comfort Watcher", { exact: true })).toBeVisible();
-  await expect(share.getByText("Horror Movies", { exact: true })).toBeVisible();
+  await expect(share.getByText("Horror", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Close share dialog" }).click();
   mkdirSync(join(process.cwd(), "artifacts"), { recursive: true });
   await section.screenshot({ path: join(process.cwd(), "artifacts", "movie-dna-redesign-desktop.png") });
@@ -909,7 +935,7 @@ test("distinctive DNA persists only its owner's history and keeps sharing consis
   page.on("console", message => { if (message.text().includes("Movie DNA history could not be saved")) historyWarnings.push(message.text()); });
   await page.route("**/rest/v1/movie_dna_snapshots**", route => route.fulfill({ status: 503, json: { message: "History temporarily unavailable" } }));
   await page.reload();
-  await expect(section.getByRole("heading", { name: "The Comfort Watcher", exact: true })).toBeVisible();
+  await expect(section.getByRole("heading", { name: "Your Movie DNA", exact: true })).toBeVisible();
   await expect.poll(() => historyWarnings.length).toBeGreaterThan(0);
   expect(pageErrors).toEqual([]);
 });
@@ -940,6 +966,7 @@ for (const width of [390, 1280]) {
     const movieLink = page.locator("#top-five-movies a").first();
     const movieUrl = new URL((await movieLink.getAttribute("href"))!, "http://localhost");
     expect(movieUrl.searchParams.get("returnTo")).toBe("/profile/movie_fan?tab=stats#top-five-movies");
+    await expect(page.getByRole("button",{name:"Share recap",exact:true})).toHaveCount(0);
     const personalShare = page.getByRole("button", { name: /share.*(?:movie dna|top 5|activity|rating)/i });
     await expect(page.getByRole("button", { name: "Share PopFile" })).toBeVisible();
     await expect(personalShare).toHaveCount(0);

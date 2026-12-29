@@ -70,6 +70,7 @@ export default function ProfileEditor() {
   const returnTo = safePath.startsWith("/profile/edit") ? "/" : safePath;
   const ratingReturn = returnTo.startsWith("/rate?") ? returnTo : null;
   const [email, setEmail] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -227,8 +228,7 @@ export default function ProfileEditor() {
       <section className="mx-auto max-w-xl rounded-3xl border border-slate-800 bg-slate-950/90 p-6 shadow-xl shadow-black/30">
         <h1 className="text-3xl font-black text-white">{isRegistration ? "Create Your PopFile" : "Sign In to PopScore"}</h1>
         <p className="mt-3 text-sm font-semibold leading-6 text-slate-300">
-          Sign in with your email and password. New here? Create an account,
-          then choose your username, avatar, and favorite genre.
+          {isRegistration ? "Use at least 8 characters for your password. Choose a username after signup." : "Use the email and password for your PopScore account."}
         </p>
         {ratingReturn && <Link href={ratingReturn} className="mt-3 inline-block text-sm font-bold text-yellow-300 underline">Back to your rating</Link>}
         <p className="mt-3 text-sm text-slate-300">{isRegistration ? "Already have an account? " : "New to PopScore? "}<Link href={`/profile/edit?mode=${isRegistration ? "signin" : "signup"}&returnTo=${encodeURIComponent(returnTo)}`} className="font-bold text-yellow-300 underline">{isRegistration ? "Sign In" : "Join Free"}</Link></p>
@@ -238,65 +238,7 @@ export default function ProfileEditor() {
             event.preventDefault();
             setIsSigningIn(true);
             setMessage("");
-            signInWithPassword(email.trim(), password)
-              .then(() => getCurrentUser())
-              .then((nextUser) => {
-                if (!nextUser) {
-                  window.location.reload();
-                  return;
-                }
-
-                return getProfileByUserId(nextUser.id).then((nextProfile) => {
-                  if (nextProfile) {
-                    return refreshProfile().then(() => router.push(returnTo));
-                    return;
-                  }
-
-                  window.location.reload();
-                });
-              })
-              .catch((error: Error) => setMessage(error.message))
-              .finally(() => setIsSigningIn(false));
-          }}
-        >
-          <input
-            type="email"
-            disabled={!authReady}
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="you@example.com"
-            className="min-h-12 w-full rounded-xl border border-slate-800 bg-black px-4 font-bold text-white outline-none focus:border-yellow-400"
-          />
-          <input
-            type="password"
-            disabled={!authReady}
-            required
-            minLength={8}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="Password"
-            className="min-h-12 w-full rounded-xl border border-slate-800 bg-black px-4 font-bold text-white outline-none focus:border-yellow-400"
-          />
-          <button
-            disabled={!authReady || isSigningIn}
-            className="min-h-12 w-full rounded-xl bg-yellow-400 px-5 font-black text-black hover:bg-yellow-300 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {isSigningIn ? "Signing In..." : "Sign In"}
-          </button>
-          <button
-            type="button"
-            disabled={!authReady || isSigningIn || isSendingRecovery}
-            onClick={() => {
-              if (!email.trim() || password.length < 8) {
-                setMessage(
-                  "Enter an email and a password with at least 8 characters."
-                );
-                return;
-              }
-
-              setIsSigningIn(true);
-              setMessage("");
+            if (isRegistration) {
               signUpWithPassword(email.trim(), password, ratingReturn ?? undefined)
                 .then((signedIn) => {
                   if (signedIn) {
@@ -310,10 +252,61 @@ export default function ProfileEditor() {
                 })
                 .catch((error: Error) => setMessage(error.message))
                 .finally(() => setIsSigningIn(false));
-            }}
-            className="min-h-12 w-full rounded-xl border border-yellow-400/50 px-5 font-black text-yellow-300 transition hover:bg-yellow-400/10 disabled:cursor-not-allowed disabled:opacity-60"
+              return;
+            }
+            signInWithPassword(email.trim(), password)
+              .then(() => getCurrentUser())
+              .then((nextUser) => {
+                if (!nextUser) {
+                  window.location.reload();
+                  return;
+                }
+
+                return getProfileByUserId(nextUser.id).then((nextProfile) => {
+                  if (nextProfile) {
+                    return refreshProfile().then(() => router.push(returnTo));
+                  }
+
+                  window.location.reload();
+                });
+              })
+              .catch((error: Error) => setMessage(error.message))
+              .finally(() => setIsSigningIn(false));
+          }}
+        >
+          <label className="block font-bold" htmlFor="auth-email">Email</label>
+          <input
+            id="auth-email" autoComplete="email" type="email"
+            disabled={!authReady}
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="you@example.com"
+            className="min-h-12 w-full rounded-xl border border-slate-800 bg-black px-4 font-bold text-white outline-none focus:border-yellow-400"
+          />
+          <div className="flex items-center justify-between">
+            <label className="font-bold" htmlFor="auth-password">Password</label>
+            <button type="button" className="min-h-11 font-bold text-yellow-300" onClick={() => setShowPassword(!showPassword)}>
+              {showPassword ? "Hide password" : "Show password"}
+            </button>
+          </div>
+          <input
+            id="auth-password"
+            autoComplete={isRegistration ? "new-password" : "current-password"}
+            type={showPassword ? "text" : "password"}
+            disabled={!authReady}
+            required
+            minLength={8}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder="Password"
+            className="min-h-12 w-full rounded-xl border border-slate-800 bg-black px-4 font-bold text-white outline-none focus:border-yellow-400"
+          />
+          <button
+            disabled={!authReady || isSigningIn || isSendingRecovery}
+            className="min-h-12 w-full rounded-xl bg-yellow-400 px-5 font-black text-black hover:bg-yellow-300 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Create Account
+            {isRegistration ? (isSigningIn ? "Creating account…" : "Create Account") : (isSigningIn ? "Signing In..." : "Sign In")}
           </button>
           <div className="grid gap-3 sm:grid-cols-2">
             <button

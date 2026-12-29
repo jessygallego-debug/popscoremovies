@@ -1,3 +1,6 @@
+
+import SpoilerText from "@/app/components/spoiler-text";
+import { hasSpoiler } from "@/lib/review-comments";
 import type { Metadata } from "next";
 import { secondarySubscriptions } from "@/lib/secondary-subscriptions";
 import { allowStreamingCheck } from "@/lib/streaming-interaction";
@@ -182,7 +185,7 @@ function movieJsonLd({
     genre: movie.genres.map((genre) => genre.name),
     image: poster ?? undefined,
     name: movie.title,
-    review: fanReviews.slice(0, 5).map((review) => ({
+    review: fanReviews.filter(review => !hasSpoiler(review.reviewComment)).slice(0, 5).map((review) => ({
       "@type": "Review",
       author: {
         "@type": "Person",
@@ -291,6 +294,18 @@ function WhereToWatchSection({
   );
 }
 
+async function readProviderListings(id:string, watchRegion:string){
+  // Rendering, prefetching and crawling must never spend secondary API quota.
+  let canCheck = false;
+  const watchProviders = await getMovieWatchProviders(
+    id, watchRegion, (title, region, sparse) => {
+      canCheck = sparse && Boolean(process.env.MOVIE_OF_THE_NIGHT_API_KEY);
+      return secondarySubscriptions(title, region, false, () => { canCheck = false; });
+    }
+  ).catch(() => null);
+  return {canCheck,watchProviders};
+}
+
 export async function MovieDetailPage({
   id,
   searchParams,
@@ -357,14 +372,7 @@ export async function MovieDetailPage({
   )}`;
   const trailer = getTrailer(movie);
   const watchRegion = resolveMovieRegion(requestHeaders, queryParams.region || cookieStore.get(MOVIE_REGION_COOKIE)?.value || queryParams.preferredRegion);
-  // Rendering, prefetching and crawling must never spend secondary API quota.
-  let canCheck = false;
-  const watchProviders = await getMovieWatchProviders(
-    String(movie.id), watchRegion, (title, region, sparse) => {
-      canCheck = sparse && Boolean(process.env.MOVIE_OF_THE_NIGHT_API_KEY);
-      return secondarySubscriptions(title, region, false, () => { canCheck = false; });
-    }
-  ).catch(() => null);
+  const {canCheck,watchProviders}=await readProviderListings(String(movie.id),watchRegion);
   const secondaryAction = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-yellow-400/50 bg-black/60 px-2.5 py-2 text-sm md:px-3 font-bold text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10";
   const overview = movie.overview || "No overview is available for this movie.";
   const preview = overview.length > 150 ? overview.slice(0, 151).replace(/\s+\S*$/, "") : overview;
@@ -634,7 +642,7 @@ export async function MovieDetailPage({
                             </div>
                           </div>
                         </div>
-                        <MovieReviewComment text={review.reviewComment} />
+                        {hasSpoiler(review.reviewComment) ? <SpoilerText text={review.reviewComment}/> : <MovieReviewComment text={review.reviewComment} />}
                       </div>
                     </div>
                   </article>

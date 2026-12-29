@@ -114,7 +114,19 @@ export function monthInMovies(ratings: MovieDnaRating[], watches: Pick<UserMovie
   }
   const [mostWatchedGenre] = Array.from(counts, ([name, count]) => ({ name, count }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  return { topMovie: ranked[0], mostWatchedGenre };
+  const byGenre = new Map<string,number[]>();
+  for(const item of ranked){
+    const genre=primaryGenre(item);
+    if(genre.toLowerCase()==="unknown") continue;
+    const group=byGenre.get(genre)??[];
+    group.push(item.popscore);
+    byGenre.set(genre,group);
+  }
+  const [highest]=Array.from(byGenre,([name,scores])=>({
+    name,count:scores.length,average:scores.reduce((a,b)=>a+b,0)/scores.length
+  })).sort((a,b)=>b.average-a.average || b.count-a.count || a.name.localeCompare(b.name));
+  const average=ranked.length?Math.round(ranked.reduce((sum,item)=>sum+item.popscore,0)/ranked.length):null;
+  return { topMovie: ranked[0], mostWatchedGenre,highest,average,ranked };
 }
 
 function coreScore(

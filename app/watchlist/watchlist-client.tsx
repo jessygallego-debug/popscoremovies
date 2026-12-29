@@ -48,6 +48,9 @@ function PersonalWatchlist({ userId }: { userId: string }) {
   const [retry, setRetry] = useState(0);
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState<string>();
+  const [upcoming,setUpcoming]=useState(false);
+  const [maxRuntime,setMaxRuntime]=useState(0);
+  const [year,setYear]=useState("");
   const [onMyServices, setOnMyServices] = useState(false);
   const availability = useWatchlistAvailability((movies ?? []).map(movie => movie.movieId));
   const [sort, setSort] = useState<Sort>("added-desc");
@@ -104,7 +107,10 @@ function PersonalWatchlist({ userId }: { userId: string }) {
   const search = query.trim().toLocaleLowerCase();
   const visible = (movies ?? []).filter(movie => {
     const coverage = availability.coverage.get(movie.movieId);
-    return (!active || genreIndex.get(movie.movieId)?.has(active)) &&
+    return (!upcoming || Boolean(movie.releaseDate && movie.releaseDate>today)) &&
+      (!year || movie.releaseDate?.startsWith(year+"-")) &&
+      (!maxRuntime || (coverage?.runtime && coverage.runtime>0 && coverage.runtime<=maxRuntime)) &&
+      (!active || genreIndex.get(movie.movieId)?.has(active)) &&
       (!search || movie.movieTitle.toLocaleLowerCase().includes(search)) &&
       (!onMyServices || coverage?.offers.some(availability.matches));
   });
@@ -159,11 +165,23 @@ function PersonalWatchlist({ userId }: { userId: string }) {
           <Link href="/streaming" className="text-sm font-bold text-yellow-300 hover:underline">Manage streaming services</Link>
         </div>
         <p className="mb-3 text-xs text-slate-400">Availability in {availability.country} from JustWatch. {onMyServices && !availability.serviceIds.size ? "Select streaming services to see what your subscriptions include." : availability.incomplete ? "Some titles could not be checked." : ""}</p>
+        <div className="mb-4 flex flex-wrap items-center gap-4">
+          <label className="inline-flex min-h-11 items-center gap-2"><input type="checkbox" checked={upcoming} onChange={e=>setUpcoming(e.target.checked)}/>Coming soon</label>
+          <select className={control} aria-label="Maximum runtime" value={maxRuntime} onChange={e=>setMaxRuntime(Number(e.target.value))}>
+            <option value={0}>Any runtime</option>
+            {[90,105,120,150,180].map(n=><option key={n} value={n}>Up to {n} minutes</option>)}
+          </select>
+          <select className={control} aria-label="Release year" value={year} onChange={e=>setYear(e.target.value)}>
+            <option value="">All release years</option>
+            {[...new Set((movies??[]).map(m=>m.releaseDate?.slice(0,4)).filter(Boolean))].sort().reverse().map(y=><option key={y}>{y}</option>)}
+          </select>
+        </div>
+        {maxRuntime>0&&<p className="mb-3 text-sm text-slate-300">Only movies with a verified runtime are shown.</p>}
         <GenreSelector active={active} genres={genreOptions} onSelect={setGenre} className="mb-4" />
-        {!visible.length && availability.loading && onMyServices ? <p role="status" className="text-sm text-slate-300">Checking saved movies…</p> : !visible.length ? <section className="py-5">
+        {!visible.length && availability.loading && (onMyServices || maxRuntime>0) ? <p role="status" className="text-sm text-slate-300">Checking saved movies…</p> : !visible.length ? <section className="py-5">
             <h2 className="text-lg font-bold">No matching movies</h2>
             <p className="mt-1 text-sm text-slate-300">Try a different search or genre, or turn off the service filter.</p>
-            <button type="button" className="mt-3 min-h-10 text-sm font-bold text-yellow-300 underline" onClick={() => { setQuery(""); setGenre(undefined); setOnMyServices(false); }}>Clear Filters</button>
+            <button type="button" className="mt-3 min-h-10 text-sm font-bold text-yellow-300 underline" onClick={() => { setQuery(""); setGenre(undefined); setOnMyServices(false); setUpcoming(false); setYear(""); setMaxRuntime(0); }}>Clear Filters</button>
           </section> : <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {visible.map(movie => <WatchlistCard key={movie.movieId} movie={movie} score={scores[movie.movieId]} today={today} country={availability.country}
               coverage={availability.coverage.get(movie.movieId)}

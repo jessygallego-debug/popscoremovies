@@ -225,3 +225,53 @@ export async function createRatingShareCanvas(data: RatingShareImageData) {
   ctx.fillText("POPSCOREMOVIES.COM", 540, footerY + 195);
   return canvas;
 }
+
+export type MonthlyCard = {
+ month: string; count:number; viewings:number; minutes:number; average:number|null;
+ genre?: string;
+ top?:{ movieTitle:string; movieId:string; posterPath?:string|null; popscore:number };
+};
+export async function monthImage(data:MonthlyCard,story:boolean){
+ const canvas=document.createElement("canvas");
+ canvas.width=1080;canvas.height=story?1920:1350;
+ const c=canvas.getContext("2d");
+ if(!c)throw Error("Canvas unavailable");
+ const h=canvas.height;
+ const gold="#ffce32",white="#fafbff",muted="#aabbd6";
+ const date=new Date(data.month+"-01T12:00:00");
+ const poster=data.top?await Promise.race([
+   getPosterForDownload(data.top.movieId,data.top.posterPath).then(url=>url?loadImage(url):null).catch(()=>null),
+   new Promise<null>(resolve=>setTimeout(()=>resolve(null),4000))
+ ]):null;
+ const glow=c.createRadialGradient(140,0,0,140,0,1400);
+ glow.addColorStop(0,"#24365c");glow.addColorStop(1,"#070c17");
+ c.fillStyle=glow;c.fillRect(0,0,1080,h);
+ const line=(text:string,x:number,y:number,size:number,color=white,width=920)=>{
+   c.fillStyle=color;c.font="800 "+size+"px Arial";c.fillText(text,x,y,width);
+ }
+ const y=story?215:80;
+ line("POPScore",80,y+32,50,gold);
+ line(String(date.getFullYear()),880,y+32,36,muted);
+ line("My "+date.toLocaleString("en-US",{month:"long"}),80,y+165,104);
+ line("in Movies",80,y+265,104);
+ const metrics=y+(story?430:370);
+ const stats=[[String(data.count),"UNIQUE FILMS"],[data.minutes?(data.minutes/60).toFixed(1):"—","KNOWN HOURS"],[data.average===null?"—":data.average+"%","AVG POPSCORE"]];
+ stats.forEach(([value,label],i)=>{
+  const x=80+i*315;
+  line(value,x,metrics+55,78,gold,278);line(label,x,metrics+107,26,muted,278);
+ });
+ const detail=metrics+(story?230:175);
+ c.fillStyle="#18253d";c.beginPath();c.roundRect(70,detail,940,435,36);c.fill();
+ if(poster)drawImageContain(c,poster,104,detail+32,244,367);
+ const x=poster?386:116;
+ line(data.top?"TOP RATED":"MOVIE JOURNAL",x,detail+82,28,muted);
+ c.font="800 54px Arial";c.fillStyle=white;
+ wrapCanvasText(c,data.top?.movieTitle??data.viewings+" recorded viewings",x,detail+163,968-x,60,3);
+ line(data.top?Math.round(data.top.popscore)+"%":"",x,detail+374,78,gold);
+ line("MOST WATCHED GENRE",80,detail+517,26,muted);
+ line(data.genre??"Not recorded",80,detail+580,54);
+ line("popscoremovies.com",80,h-(story?220:60),34,gold);
+ const blob=await canvasToBlob(canvas);
+ if(!blob)throw Error("Export unavailable");
+ return new File([blob],"popscore-"+data.month+(story?"-story":"-portrait")+".png",{type:"image/png"});
+}

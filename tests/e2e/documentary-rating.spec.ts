@@ -97,7 +97,9 @@ test.describe("Documentary form", () => {
         await buttons.nth(index).click();
         await expect(buttons.nth(index)).toHaveClass(/border-yellow-300/);
       }
+      await page.getByRole("button",{name:"See my score"}).click();
       await expect(page.getByRole("heading", { name: `${expected}%`, exact: true })).toBeVisible();
+      await page.getByRole("button",{name:"Edit answers"}).click();
     }
     await page.screenshot({ path: "artifacts/documentary-rating-desktop.png", fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -115,6 +117,7 @@ test.describe("Documentary form", () => {
       await buttons.nth(index).click();
       await expect(buttons.nth(index)).toHaveClass(/border-yellow-300/);
     }
+    await page.getByRole("button",{name:"See my score"}).click();
     await expect(page.getByRole("heading", { name: "40%", exact: true })).toBeVisible();
   });
 });

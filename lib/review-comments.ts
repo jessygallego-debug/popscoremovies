@@ -53,3 +53,8 @@ export function validateReviewComment(comment: string): {
     reviewComment,
   };
 }
+
+export const SPOILER_PREFIX = "[Spoiler] ";
+export function hasSpoiler(text?: string | null) {
+  return Boolean(text?.startsWith(SPOILER_PREFIX));
+}

@@ -27,7 +27,7 @@ export async function generateDiscussionMetadata(
 
   const title = `${discussion.title} Discussion`;
   const description = truncateDescription(
-    `${discussion.body} Join the PopScore discussion about ${discussion.movieTitle}.`
+    `${discussion.isSpoiler ? "Contains spoilers." : discussion.body} Join the PopScore discussion about ${discussion.movieTitle}.`
   );
   const canonical = discussionCanonical(discussion);
   const image = posterUrl(discussion.moviePosterUrl);
@@ -78,7 +78,7 @@ function discussionJsonLd(
       "@type": "Movie",
       name: discussion.movieTitle,
     },
-    articleBody: discussion.body,
+    articleBody: discussion.isSpoiler ? undefined : discussion.body,
     author: {
       "@type": "Person",
       name: discussion.startedByUsername ?? discussion.startedByDisplayName,

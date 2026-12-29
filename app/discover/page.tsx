@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import ScrollMemory from "@/app/components/scroll-memory";
 import SiteHeader from "@/app/components/site-header";
@@ -80,7 +79,6 @@ export default async function DiscoverPage({
           hasRequestedGenre={Boolean(requestedGenre)}
           recentlyRatedMovieId={recentlyRatedMovieId}
         />
-        <Link href="/in-flight" className="mt-6 inline-flex min-h-11 items-center text-sm font-bold text-yellow-300 hover:text-yellow-200">In-Flight Movies</Link>
       </section>
     </main>
   );

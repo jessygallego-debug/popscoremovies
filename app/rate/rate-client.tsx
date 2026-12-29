@@ -32,7 +32,7 @@ import {
 import { notifyPopScoreUpdates } from "@/lib/popscore-store";
 import { calculateRatingScore, isRatingDraftExpired, parseRatingDraft, ratingDraftKey, ratingQuestionVersion, updateRatingDraft, type RatingDraft } from "@/lib/rating-draft";
 import {
-  REVIEW_COMMENT_MAX_LENGTH,
+  REVIEW_COMMENT_MAX_LENGTH, SPOILER_PREFIX,
   validateReviewComment,
 } from "@/lib/review-comments";
 import { checkAchievementEmails } from "@/lib/achievement-email-notifications";
@@ -180,6 +180,8 @@ export default function RateClient({
 }: RateClientProps) {
   const [selectedGenre, setSelectedGenre] = useState<GenreKey>(initialGenre);
   const [ratings, setRatings] = useState<Record<string, number>>({});
+  const [spoiler, setSpoiler] = useState(false);
+  const reviewLimit = REVIEW_COMMENT_MAX_LENGTH - (spoiler ? SPOILER_PREFIX.length : 0);
   const [reviewComment, setReviewComment] = useState("");
   const [reviewCommentError, setReviewCommentError] = useState("");
   const [submittedScore, setSubmittedScore] = useState<number | null>(null);
@@ -194,6 +196,7 @@ export default function RateClient({
   const [isSaving, setIsSaving] = useState(false);
   const saving = useRef(false);
   const started = useRef(false);
+  const completed = useRef(false);
   const activeDraft = useRef<RatingDraft | null>(null);
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const answerForm = useRef<HTMLDivElement>(null);
@@ -318,7 +321,7 @@ export default function RateClient({
       return;
     }
 
-    const reviewValidation = validateReviewComment(reviewComment);
+    const reviewValidation = validateReviewComment(spoiler && reviewComment.trim() ? SPOILER_PREFIX + reviewComment : reviewComment);
     if (reviewValidation.error) {
       setReviewCommentError(reviewValidation.error);
       setShowReview(true);
@@ -370,9 +373,9 @@ export default function RateClient({
       if (result.watch) window.dispatchEvent(new Event(POPSCORE_WATCHES_UPDATED_EVENT));
       if (!result.updated) {
         void getUserRatings(profile.user_id).then(history => {
-          if (history.filter(rating => rating.weights?.length && Object.keys(rating.ratings ?? {}).length).length === 1) {
-            track("rating_first_saved");
-          }
+          const total=history.filter(rating => rating.weights?.length && Object.keys(rating.ratings ?? {}).length).length;
+          if(total===1)track("rating_first_saved");
+          if(total===2)track("rating_second_saved");
         }).catch(() => null);
       }
       if (genreChoiceOptions.length > 1) {
@@ -503,7 +506,7 @@ export default function RateClient({
         <div hidden={preview} ref={answerForm} tabIndex={-1}>
         {genreChoiceOptions.length > 1 ? (
           <p className="mb-2 text-center text-xs font-bold text-slate-300 sm:text-sm">
-            Which questions fit this movie best? Your choice helps future raters.
+            Using {currentGenre.title} questions. Switching genres changes the scoring criteria and clears your answers.
           </p>
         ) : null}
         <div className="mb-4 flex flex-wrap justify-center gap-2 sm:mb-6">
@@ -571,6 +574,7 @@ export default function RateClient({
                         aria-label={`${question.name}: ${option.value} ${option.label}`}
                         onClick={() => {
                           const answers = { ...ratings, [question.key]: option.value };
+                          if(!completed.current&&currentGenre.questions.every(q=>answers[q.key]!==undefined)){completed.current=true;track("rating_questions_completed");}
                           setRatings(answers);
                           keepDraft(selectedGenre, answers, false);
                           if (!started.current) {
@@ -578,13 +582,13 @@ export default function RateClient({
                             track("rating_started");
                           }
                         }}
-                        className={`flex min-h-20 min-w-0 flex-col items-center rounded-xl border px-0.5 py-1.5 focus-visible:outline-2 focus-visible:outline-yellow-300 text-center transition sm:min-h-32 sm:p-3 ${
+                        className={`flex min-h-20 min-w-0 flex-col items-center rounded-xl border px-0.5 py-1.5 focus-visible:outline-2 focus-visible:outline-yellow-300 text-center transition sm:min-h-24 sm:p-2 ${
                           isSelected
                             ? "border-yellow-300 bg-yellow-400/15 text-yellow-300 shadow-[0_0_34px_rgba(250,204,21,0.35)]"
                             : "border-white/10 bg-white/5 text-slate-200 hover:border-yellow-400/60 hover:bg-yellow-400/10"
                         }`}
                       >
-                        <span className="flex h-10 w-full items-center justify-center sm:h-20">
+                        <span className="flex h-10 w-full items-center justify-center sm:h-16">
                           <span
                             className={`relative block overflow-hidden rounded-lg ${imageSize}`}
                           >
@@ -605,7 +609,7 @@ export default function RateClient({
                         <span className="mt-0.5 block text-base font-black sm:mt-2 sm:text-3xl">
                           {option.value}
                         </span>
-                        <span className="mt-0.5 block text-[9px] font-black leading-tight break-words max-w-full sm:mt-1.5 sm:text-xs">
+                        <span className="mt-0.5 block text-[11px] [overflow-wrap:anywhere] font-black leading-tight break-words max-w-full sm:mt-1.5 sm:text-xs">
                           {option.label}
                         </span>
                         <span
@@ -613,7 +617,7 @@ export default function RateClient({
                             isSelected ? "bg-yellow-300/70" : "bg-white/15"
                           }`}
                         />
-                        <span className="block text-[9px] font-bold leading-tight text-gray-400 sm:text-xs">
+                        <span className="block text-[11px] [overflow-wrap:anywhere] font-bold leading-tight text-gray-400 sm:text-xs">
                           {option.description}
                         </span>
                       </button>
@@ -625,7 +629,7 @@ export default function RateClient({
           })}
         </div>
 
-        <p role="status" className="mt-4 text-sm text-slate-300">{answerCount} of {currentGenre.questions.length} answered</p>
+        <p role="status" className="mt-4 text-sm text-slate-300">{answerCount} of {currentGenre.questions.length} answered{score === null && ". Answer every question to see your score."}</p>
         <button type="button" disabled={score === null} onClick={showScore}
           className="mt-3 min-h-12 w-full rounded-xl bg-yellow-400 px-5 font-black text-black focus-visible:outline-2 focus-visible:outline-yellow-300 disabled:opacity-50 sm:w-auto">
           See my score
@@ -681,7 +685,7 @@ export default function RateClient({
                 aria-describedby="review-guidance"
                 disabled={isSaving}
                 value={reviewComment}
-                maxLength={REVIEW_COMMENT_MAX_LENGTH}
+                maxLength={reviewLimit}
                 onChange={(event) => {
                   setReviewComment(event.target.value);
                   setReviewCommentError("");
@@ -690,10 +694,14 @@ export default function RateClient({
                 placeholder="What stood out about this movie?"
                 className="block min-h-20 w-full resize-y rounded-xl border border-yellow-400/30 bg-black/40 p-3 text-sm font-bold leading-5 text-white outline-none transition placeholder:text-gray-300 focus:border-yellow-400/60 focus:bg-yellow-400/5 focus:shadow-[0_0_22px_rgba(250,204,21,0.18)]"
               />
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input type="checkbox" checked={spoiler} onChange={e=>setSpoiler(e.target.checked)} disabled={isSaving}/>
+                This review contains spoilers
+              </label>
               <p id="review-guidance" className="mt-1 flex justify-between gap-2 text-xs font-bold text-gray-400">
-                <span>Keep it respectful and spoiler-free.</span>
+                <span>Keep it respectful. Mark plot reveals.</span>
                 <span className="whitespace-nowrap">
-                  {reviewComment.length}/{REVIEW_COMMENT_MAX_LENGTH}<span className="sr-only"> characters</span>
+                  {reviewComment.length}/{reviewLimit}<span className="sr-only"> characters</span>
                 </span>
               </p>
               {reviewCommentError ? (

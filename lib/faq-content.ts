@@ -7,10 +7,6 @@ export const howPopScoreWorks = [
 ];
 
 export const faqSections = [
-  { title: "In-Flight Movies", items: [
-    { question: "How do I find movies on my airline?", answer: "Open In-Flight Movies from Movie Match, choose an airline, and browse its publicly listed movies with PopScore ratings. Filter by genre or sort by Highest PopScore, Newest, or A–Z. Movies without ratings still appear." },
-    { question: "Are airline movie lists guaranteed for my flight?", answer: "No. Inflight entertainment varies by aircraft, route and flight. PopScore displays movie availability based on information made publicly available by each airline. Catalogs may be incomplete or change without notice. Check with your airline for your specific flight." },
-  ] },
   {
     title: "Getting Started",
     items: [

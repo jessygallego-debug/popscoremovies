@@ -1,4 +1,5 @@
 "use client";
+import {track} from "@vercel/analytics";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -81,6 +82,8 @@ export default function StreamingPicks({ path = "/streaming" }: { path?: "/strea
   const [genre, setGenre] = useState<string>();
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
+  const [rentals,setRentals]=useState(false);
+  const [batch,setBatch]=useState({key:"",offset:0});
   const [tonight, setTonight] = useState(false);
   const [runtimeLimit, setRuntimeLimit] = useState(120);
   const runtime = tonight ? runtimeLimit : null;
@@ -100,6 +103,7 @@ export default function StreamingPicks({ path = "/streaming" }: { path?: "/strea
       const params = new URLSearchParams(window.location.search);
       const restoredGenre = params.get("genre");
       setTonight(path === "/streaming" && params.get("view") === "tonight");
+      setRentals(params.get("rentals")==="1");
       const restoredRuntime = Number(params.get("runtime"));
       if (runtimeLimits.includes(restoredRuntime)) setRuntimeLimit(restoredRuntime);
       if (MOVIE_GENRE_FILTERS.some(option => option.id === restoredGenre)) setGenre(restoredGenre!);
@@ -209,7 +213,12 @@ export default function StreamingPicks({ path = "/streaming" }: { path?: "/strea
     return () => controller.abort();
   }, [key, country, lookupReady, watchlistOnly, savedMovies, serviceKey, genre, query, page, searchSort, runtime]);
 
-  const movies = [...data].sort((a, b) => {
+  const eligible=tonight?data.flatMap(movie=>{
+    if(!movie.runtime || movie.runtime>runtimeLimit || !movie.offers?.length)return [];
+    const offers=movie.offers.filter(o=>o.payment==="subscription"||rentals);
+    return offers.length?[{...movie,offers}]:[];
+  }):data;
+  const sorted = [...eligible].sort((a, b) => {
     if (query && !watchlistOnly && sort !== "score") return 0;
     if (sort === "popular") return b.popularity - a.popularity;
     if (sort === "score") return (scores[b.id]?.score ?? -1) - (scores[a.id]?.score ?? -1);
@@ -219,7 +228,10 @@ export default function StreamingPicks({ path = "/streaming" }: { path?: "/strea
       return sort === "new" ? b.release_date.localeCompare(a.release_date) : a.release_date.localeCompare(b.release_date);
     }
     return 0;
-  }).slice(0, tonight ? 3 : undefined);
+  });
+  const batchKey=JSON.stringify([key,rentals,sort]);
+  const offset=batch.key===batchKey && batch.offset<sorted.length?batch.offset:0;
+  const movies=tonight?sorted.slice(offset,offset+3):sorted;
   const selectedIds = new Set(selected.map(provider => provider.provider_id));
   function priority(provider: StreamingProvider) {
     const index = featuredServices.indexOf(provider.provider_name);
@@ -238,6 +250,7 @@ export default function StreamingPicks({ path = "/streaming" }: { path?: "/strea
   if (watchlistEnabled) browseParams.set("watchlist", "1");
   if (tonight) {
     browseParams.set("view", "tonight");
+    if(rentals)browseParams.set("rentals","1");
     browseParams.set("runtime", String(runtimeLimit));
   }
   if (prefs) {
@@ -250,7 +263,7 @@ export default function StreamingPicks({ path = "/streaming" }: { path?: "/strea
     const url = new URL(window.location.href);
     if (url.pathname !== path) return;
     const filters = new URL(ratingReturnTo, url.origin).searchParams;
-    for (const key of ["genre", "query", "sort", "page", "watchlist", "view", "runtime", "country", "services"]) {
+    for (const key of ["genre", "query", "sort", "page", "watchlist", "view", "runtime", "rentals", "country", "services"]) {
       const value = filters.get(key);
       if (value === null) url.searchParams.delete(key);
       else url.searchParams.set(key, value);
@@ -273,7 +286,8 @@ export default function StreamingPicks({ path = "/streaming" }: { path?: "/strea
     {path === "/now-streaming" && <Link href={`/streaming?${tonightParams}`} className="inline-flex min-h-10 items-center font-bold text-yellow-300 hover:underline">Find a movie for Tonight</Link>}
     {path === "/streaming" && <div className="flex flex-wrap items-center gap-2">
       <button type="button" className={tonight ? outline : primary} aria-pressed={!tonight} onClick={() => { setTonight(false); setPage(1); }}>Browse subscriptions</button>
-      <button type="button" className={tonight ? primary : outline} aria-pressed={tonight} onClick={() => { setTonight(true); setPage(1); }}>Tonight</button>
+      <button type="button" className={tonight ? primary : outline} aria-pressed={tonight} onClick={() => { if(!tonight)track("tonight_opened");setTonight(true); setPage(1); }}>Tonight</button>
+      {tonight && <label className="inline-flex min-h-11 items-center gap-2 text-sm font-bold"><input type="checkbox" checked={rentals} onChange={e=>setRentals(e.target.checked)}/>Include rent or buy</label>}
       {tonight && <label className="ml-2 text-sm font-bold">Runtime limit <select className={control} value={runtimeLimit} onChange={event => { setRuntimeLimit(Number(event.target.value)); setPage(1); }}>
         {runtimeLimits.map(limit => <option key={limit} value={limit}>{limit} minutes</option>)}
       </select></label>}
@@ -346,7 +360,7 @@ export default function StreamingPicks({ path = "/streaming" }: { path?: "/strea
           </button>;
         })}
       </div>
-      {lookupReady && <p className="mt-1 text-xs text-slate-400">{selected.length ? `${selected.length} services selected` : tonight ? "No services selected. Showing subscription and rent/buy options across all services in this country." : "Showing all subscription services in this country."}{selected.length > 0 && <button type="button" className="ml-2 font-bold text-yellow-300 underline" onClick={() => setServices([])}>Clear service selection</button>}</p>}
+      {lookupReady && <p className="mt-1 text-xs text-slate-400">{selected.length ? `${selected.length} services selected` : tonight && rentals ? "No services selected. Showing subscription and rent/buy options across all services in this country." : "Showing all subscription services in this country."}{selected.length > 0 && <button type="button" className="ml-2 font-bold text-yellow-300 underline" onClick={() => setServices([])}>Clear service selection</button>}</p>}
     </section>
 
     <GenreSelector active={genre} onSelect={value => { setGenre(value); setPage(1); }}
@@ -356,7 +370,7 @@ export default function StreamingPicks({ path = "/streaming" }: { path?: "/strea
       <header className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-2xl font-extrabold">{tonight ? "Tonight’s picks" : watchlistOnly ? "Streaming from Your Watchlist" : selectedGenre ? `${selectedGenre.name} Movies to Stream` : "Available to Stream"}</h2>
-          <p className="mt-1 text-sm text-slate-300">{tonight ? `Up to three picks within ${runtimeLimit} minutes. Rental or purchase costs are separate.` : selected.length ? "Included with your selected subscriptions." : "Included with a subscription in your country."}</p>
+          <p className="mt-1 text-sm text-slate-300">{tonight ? `Up to three picks within ${runtimeLimit} minutes. ${rentals?"Rental or purchase costs are separate.":"Included with a subscription only."}` : selected.length ? "Included with your selected subscriptions." : "Included with a subscription in your country."}</p>
           {movies.length > 0 && <p className="mt-1 text-xs text-slate-400">{movies.length} {movies.length === 1 ? "movie" : "movies"} shown</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -393,6 +407,7 @@ export default function StreamingPicks({ path = "/streaming" }: { path?: "/strea
                 rated={Boolean(ratedIds?.has(String(movie.id)))} providers={available} />;
             })}
           </div>
+          {tonight && sorted.length>3 && <button type="button" className={outline} onClick={()=>setBatch({key:batchKey,offset:offset+3<sorted.length?offset+3:0})}>{offset+3>=sorted.length?"Back to first picks":sorted.length-offset>=6?"Give me 3 more":"Show remaining picks"}</button>}
           {current?.searchLimited && <p className="mt-3 text-xs text-slate-400">Search includes the first 1,000 title matches. Add another word to narrow your search.</p>}
           {!tonight && (current?.totalPages ?? 0) > 1 && sort === "score" && <p className="mt-3 text-xs text-slate-400">PopScore sorting applies to the movies shown on this page.</p>}
           {!tonight && (current?.totalPages ?? 0) > 1 && <nav aria-label="Streaming movie pages" className="mt-5 flex items-center justify-center gap-3">

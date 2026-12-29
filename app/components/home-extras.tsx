@@ -1,5 +1,6 @@
 "use client";
 
+import { hasSpoiler } from "@/lib/review-comments";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { HomeShelf } from "@/app/components/home-shelf";
@@ -186,7 +187,7 @@ export function HomeExtras({ trending, upcoming, ratedIds, today, renderUpcoming
         {reviews.slice(0, 3).map(review => <article key={review.id} className="min-w-0 border-t border-white/10 pt-3">
           <Link href={movieHref({ id: review.movieId, title: review.movieTitle })} className="font-bold hover:text-yellow-300">{review.movieTitle}</Link>
           <p className="mt-1 text-xs text-slate-300">@{review.username}</p>
-          <p className="mt-2 line-clamp-3 break-words text-sm text-slate-200">{review.reviewComment}</p>
+          <p className="mt-2 line-clamp-3 break-words text-sm text-slate-200">{hasSpoiler(review.reviewComment) ? "Contains spoilers · Open movie to reveal" : review.reviewComment}</p>
         </article>)}
       </div> : <p className="mt-3 text-sm text-slate-300">Join the conversation and share what you’ve been watching.</p>}
     </section>

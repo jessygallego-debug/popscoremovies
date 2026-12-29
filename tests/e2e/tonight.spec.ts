@@ -24,9 +24,15 @@ test("Tonight shows up to three verified picks, explains zero results, and resto
   const both = page.locator("article").filter({ has: page.getByRole("heading", { name: "The Dark Knight" }) });
   const rentOnly = page.locator("article").filter({ has: page.getByRole("heading", { name: "Fixture Documentary" }) });
   await expect(both.getByText("Included with subscription")).toBeVisible();
+  await expect(both.getByText("Rent or buy")).toHaveCount(0);
+  await expect(rentOnly).toHaveCount(0);
+  await page.getByLabel("Include rent or buy").check();
   await expect(both.getByText("Rent or buy")).toBeVisible();
   await expect(rentOnly.getByText("Rent or buy")).toBeVisible();
   await expect(rentOnly.getByText("Included with subscription")).toHaveCount(0);
+  await page.getByRole("button",{name:"Show remaining picks"}).click();
+  await expect(page.getByRole("heading",{name:"Fourth Movie"})).toBeVisible();
+  await expect(both).toHaveCount(0);
   await page.getByLabel("Runtime limit").selectOption("90");
   await expect(page.getByText("No matching movies")).toBeVisible();
   await page.getByRole("button", { name: "Allow Longer Movies" }).click();
