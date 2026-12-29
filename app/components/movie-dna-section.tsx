@@ -70,7 +70,14 @@ function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionP
   const events=watches.filter(w=>w.watchedDate?.startsWith(selected + "-"));
   const unique=new Set(events.map(w=>w.movieId)).size;
   const minutes=events.reduce((n,w)=>n+(w.runtimeMinutes??0),0);
-  const { topMovie, mostWatchedGenre,highest,average,ranked } = monthInMovies(ratings, watches, now, allMonths);
+  const { topMovie, mostWatchedGenre, highest, average, ranked } = monthInMovies(ratings, watches, now, allMonths);
+  const time = [minutes >= 60 && Math.floor(minutes / 60).toLocaleString("en-US") + "h", minutes % 60 && minutes % 60 + "m"].filter(Boolean).join(" ");
+  const metrics = [
+    { label: "Unique films", value: unique.toLocaleString("en-US"), path: "M3 5h18v15H3z M3 10h18 M9 5l-3 5 M15 5l-3 5 M21 5l-3 5" },
+    { label: "Viewings", value: events.length.toLocaleString("en-US"), path: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0" },
+    { label: "Watch time", value: time, path: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2" },
+    { label: "Avg. score", value: average === null ? null : average + "%", path: "M12 2l3 6.5 7 1-5 5 1 7-6-3.5-6 3.5 1-7-5-5 7-1Z" },
+  ];
   return (
     <section id="month-in-movies" aria-label="Your Month in Movies" className={panelClass("mb-4 p-4 sm:p-5")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -79,11 +86,33 @@ function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionP
           years={Array.from({length:today.getFullYear()-1899}, (_, i) => today.getFullYear()-i)}
           onChange={chooseMonth} />
       </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div className={panelClass("p-3 sm:col-span-2")}>
-            <p>{unique} unique films · {events.length} viewings</p>
-            <p>{minutes?minutes+" known minutes":"Runtime unavailable"} · {average===null?"No eligible scores":average+"% average"}</p>
-            {highest && <p>Highest rated genre · {highest.name} {Math.round(highest.average)}% ({highest.count})</p>}
+      <div className="my-3 grid gap-3 sm:grid-cols-2">
+          <div className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-violet-400/10 to-slate-950/60 sm:col-span-2">
+            <dl className="grid grid-cols-2 gap-y-4 py-4 sm:grid-cols-4">
+              {metrics.map(({ label, value, path }) => (
+                <div key={label} className="min-w-0 px-2 text-center even:border-l even:border-white/10 sm:[&:nth-child(3)]:border-l sm:[&:nth-child(3)]:border-white/10">
+                  <dt className="flex flex-wrap items-center justify-center gap-1.5 text-xs font-semibold text-slate-300">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4 fill-none stroke-yellow-300" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d={path} />
+                    </svg>
+                    {label}
+                  </dt>
+                  <dd className="mt-1 text-xl font-black tracking-tight text-white tabular-nums sm:text-2xl">
+                    {value || <><span aria-hidden="true" className="text-slate-500">—</span><span className="sr-only">Unavailable</span></>}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {highest && (
+              <div className="mx-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-white/10 py-3">
+                <span className="text-xs font-semibold text-slate-300">Highest-rated genre</span>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <strong className="text-white">{highest.name}</strong>
+                  <span className="rounded-full bg-yellow-300/10 px-2 py-0.5 font-bold text-yellow-300">{Math.round(highest.average)}%</span>
+                  <span className="text-xs text-slate-400">{highest.count} {highest.count === 1 ? "film" : "films"}</span>
+                </div>
+              </div>
+            )}
           </div>
           {topMovie ? <div className={panelClass("min-w-0 p-3")}>
             <h4 className="text-xs font-bold text-slate-300">Top Movie</h4>
@@ -103,7 +132,6 @@ function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionP
             <p className="mt-2 text-sm text-slate-300"><strong className="text-white">{mostWatchedGenre.name}</strong> · <strong className="text-yellow-300">{mostWatchedGenre.count} {mostWatchedGenre.count === 1 ? "movie" : "movies"} watched</strong></p>
           </div>}
         </div>
-        <p className="my-3 text-sm text-slate-300">Viewings use recorded watch dates. Unknown dates and missing runtimes are omitted from their totals. Scores use the original rating month and exclude imports.</p>
         {!events.length && !ranked.length ? <p>No recorded activity this {allMonths ? "year" : "month"}.</p> : <>
           {ranked.length > 0 && (
             <details key={"ratings-" + selected} className="group/ratings my-4 rounded-2xl border border-white/10 bg-slate-950/40">

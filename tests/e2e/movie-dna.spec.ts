@@ -566,7 +566,7 @@ test("monthly card wraps its linked poster and title on desktop and mobile", asy
   const today = new Date();
   const watchedDate = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), "01"].join("-");
   await page.route("**/rest/v1/user_movie_watches?**", route => route.fulfill({ json: [{
-    id: "watch-1", user_id: "user-1", movie_id: "155", watched_date: watchedDate,
+    id: "watch-1", user_id: "user-1", movie_id: "155", watched_date: watchedDate, runtime_minutes: 122,
     movie_metadata: { title, posterPath: null, genreNames: ["Horror"] },
     created_at: today.toISOString(), updated_at: today.toISOString(), watch_type: "first_watch",
   }] }));
@@ -576,6 +576,10 @@ test("monthly card wraps its linked poster and title on desktop and mobile", asy
   }
   const card = page.getByRole("region", { name: "Your Month in Movies" });
   await expect(card.getByText("Horror · 1 movie watched")).toBeVisible();
+  await expect(card.locator("dt")).toHaveText(["Unique films","Viewings","Watch time","Avg. score"]);
+  await expect(card.locator("dd")).toHaveText(["1","1","2h 2m","80%"]);
+  await expect(card.getByText("Highest-rated genre")).toBeVisible();
+  await expect(card.getByText(/Viewings use recorded/)).toHaveCount(0);
   const link = card.getByRole("link", { name: new RegExp(title) });
   await expect(link).toHaveAttribute("href", /-155$/);
   for (const width of [1280, 320, 390]) {
