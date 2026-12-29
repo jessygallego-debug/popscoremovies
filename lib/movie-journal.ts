@@ -27,6 +27,7 @@ export type JournalEntry = {
   genres: Set<string>;
   ratedAt: number;
   ratingYear: string;
+  ratingMonth: string;
 };
 
 export function groupJournal(
@@ -38,7 +39,7 @@ export function groupJournal(
   function entry(id: string) {
     let row = movies.get(id);
     if (!row) {
-      row = { id, watches: [], genres: new Set(), ratedAt: 0, ratingYear: "" };
+      row = { id, watches: [], genres: new Set(), ratedAt: 0, ratingYear: "", ratingMonth: "" };
       movies.set(id, row);
     }
     return row;
@@ -50,7 +51,9 @@ export function groupJournal(
     row.rating = rating;
     if (Number.isFinite(stamp)) {
       row.ratedAt = stamp;
-      row.ratingYear = String(new Date(stamp).getFullYear());
+      const date = new Date(stamp);
+      row.ratingYear = String(date.getFullYear());
+      row.ratingMonth = String(date.getMonth() + 1).padStart(2, "0");
       years.add(row.ratingYear);
     }
   }
@@ -95,7 +98,7 @@ export function selectJournal(movies: JournalEntry[], filters: JournalFilters) {
   const byRating = activity === "rated" || activity === "reviewed";
   const selected = movies.flatMap((row) => {
     if (genre && !row.genres.has(genre)) return [];
-    if (byRating && (!row.rating || (year && year !== row.ratingYear)))
+    if (byRating && (!row.rating || (year && year !== row.ratingYear) || (month && month !== row.ratingMonth)))
       return [];
     if (activity === "reviewed" && !row.rating?.reviewComment?.trim())
       return [];

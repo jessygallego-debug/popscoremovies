@@ -27,7 +27,7 @@ type ShareRatingButtonProps = {
   ratingLabel?: string | null;
   releaseDate?: string | null;
   genreNames?: string[];
-  variant?: "default" | "compact" | "icon";
+  variant?: "default" | "compact" | "icon" | "menu";
 };
 
 type MovieRatingSharePanelProps = {
@@ -243,7 +243,7 @@ export default function ShareRatingButton({
   }, [isOpen]);
 
   const iconOnly = variant === "icon";
-  const buttonClasses = iconOnly
+  const buttonClasses = variant === "menu" ? "" : iconOnly
     ? "inline-flex size-11 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300"
     : variant === "compact"
       ? "inline-flex min-h-10 items-center justify-center rounded-full border border-yellow-400/35 bg-black/50 px-4 text-sm font-black text-yellow-300 transition hover:border-yellow-300 hover:bg-yellow-400/10"

@@ -124,7 +124,7 @@ test("guest homepage omits recap and discovery shortcuts", async ({ page }) => {
   test.skip(!process.env.PLAYWRIGHT_GUEST_RATING_FIXTURE, "Requires the isolated movie catalog");
   await page.goto("/");
   await page.getByRole("button",{name:"Rate a movie you know"}).click();
-  await expect(page.locator('#rate-movie-search input[name="query"]')).toBeFocused();
+  await expect(page.locator('#rate-movie-search').getByRole("textbox", {name:"Search movies and collections"})).toBeFocused();
   await expect(page.locator("#movie-dna-example, nav[aria-label='Discover movies']")).toHaveCount(0);
   await expect(page.getByText(/monthly recap reminder|unique films? watched/i)).toHaveCount(0);
   await expect(page.getByRole("link",{name:"Support",exact:true})).toHaveAttribute("href","/help#support");
@@ -516,6 +516,14 @@ test("journal filters watch dates and expands the year", async ({page}) => {
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Film 25");
   await journal.getByRole("button",{name:/^Filters/}).click();
+  const month = journal.getByLabel("Month", {exact:true});
+  await expect(month).toHaveValue("04");
+  await expect(month.locator("option")).toHaveCount(13);
+  await month.selectOption("03");
+  await expect(journal.getByText("25 movies")).toBeVisible();
+  await month.selectOption("04");
+  await journal.getByLabel("Year",{exact:true}).selectOption("");
+  await expect(rows).toHaveCount(2);
   await journal.getByLabel("Year",{exact:true}).selectOption("2025");
   await expect(rows).toContainText("Film 26");
   await page.reload();
@@ -730,6 +738,9 @@ test("legacy ratings route, sorting, actions and genre filters", async ({page}) 
   await journal.getByRole("button",{name:"Horror",exact:true}).click();
   await journal.getByLabel("Sort",{exact:true}).selectOption("highest");
   const rows = journal.getByRole("article");
+  await journal.getByLabel("Month",{exact:true}).selectOption("02");
+  await expect(rows).toHaveCount(0);
+  await journal.getByLabel("Month",{exact:true}).selectOption("01");
   await expect(rows.first()).toContainText("94%");
   await rows.first().locator("summary").first().click();
   await expect(rows.first().getByRole("button",{name:"Share My Rating"})).toBeVisible();
@@ -766,6 +777,14 @@ test("journal keeps review edits and rewatch writes separate", async ({page}) =>
   await page.goto("/profile/movie_fan?tab=journal");
   const row = page.getByRole("article");
   await row.getByLabel("Actions for Movie 1").click();
+  const items = row.locator('details[name="journal-actions"] > div :is(a,button):visible');
+  await expect(items).toHaveCount(5);
+  const styles = await items.evaluateAll(elements => elements.map(el => {
+    const style = getComputedStyle(el);
+    return [style.font, style.fontSize, style.fontWeight, style.lineHeight, style.paddingLeft, style.color, style.height, style.width, style.textDecorationLine].join("|");
+  }));
+  expect(new Set(styles).size).toBe(1);
+  await page.screenshot({path:"artifacts/journal-actions.png"});
   await row.getByRole("button",{name:"Edit review"}).click();
   await page.getByLabel("Review",{exact:true}).fill("Updated review");
   await page.getByRole("button",{name:"Save review"}).click();
@@ -814,6 +833,10 @@ test("journal combines dated watches, rewatches, undated entries and reviews", a
   await journal.getByLabel("Year",{exact:true}).selectOption("2024");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Great ending");
+  await journal.getByLabel("Month",{exact:true}).selectOption("02");
+  await expect(rows).toHaveCount(0);
+  await journal.getByLabel("Month",{exact:true}).selectOption("01");
+  await expect(rows).toHaveCount(1);
   await journal.getByRole("button",{name:"Clear Filters"}).click();
   await expect(rows).toHaveCount(3);
 });

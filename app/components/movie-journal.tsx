@@ -32,7 +32,7 @@ import { MOVIE_GENRE_FILTERS, posterUrl } from "@/lib/tmdb";
 import { movieHref } from "@/lib/urls";
 
 const action =
-  "block min-h-11 w-full rounded-lg px-3 py-3 text-left text-sm font-bold text-slate-200 hover:bg-white/10 hover:text-yellow-300";
+  "flex min-h-11 w-full items-center rounded-lg px-3 py-2 text-left text-sm font-bold leading-5 text-slate-200 hover:bg-white/10 hover:text-yellow-300";
 const dateLabel = (date: string) =>
   new Date(date.length === 10 ? date + "T12:00:00" : date).toLocaleDateString(
     "en-US",
@@ -251,14 +251,14 @@ function JournalMovie({
                   <>
                     <ReviewEditor key={rating.reviewComment} rating={rating} />
                     <ShareRatingButton
-                      className="!min-h-11 w-full text-sm"
+                      className={action}
                       movieId={id}
                       movieTitle={title}
                       popscore={rating.popscore}
                       releaseDate={releaseDate}
                       genreNames={genres}
                       posterPath={posterPath}
-                      variant="compact"
+                      variant="menu"
                     />
                   </>
                 )}
@@ -280,7 +280,8 @@ function JournalMovie({
                     watch={watches[0]}
                     allowDelete
                     triggerLabel="Manage watch date"
-                    className="min-h-11 w-full px-3 text-left"
+                    variant="menu"
+                    className={action}
                   />
                 )}
               </div>
@@ -398,8 +399,7 @@ export default function MovieJournal({
     month:
       Number.isInteger(month) &&
       month >= 1 &&
-      month <= 12 &&
-      !["rated", "reviewed"].includes(activity)
+      month <= 12
         ? String(month).padStart(2, "0")
         : "",
     genre:
@@ -430,8 +430,6 @@ export default function MovieJournal({
     }
     if (query.get("activity") === "all") query.delete("activity");
     if (query.get("sort") === "watched") query.delete("sort");
-    if (["rated", "reviewed"].includes(query.get("activity") ?? ""))
-      query.delete("journalMonth");
     window.history.replaceState(null, "", url.href);
     setLimit(24);
   }
@@ -470,6 +468,19 @@ export default function MovieJournal({
         {Object.entries(sorts).map(([value, label]) => (
           <option key={value} value={value}>
             {label}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Month"
+        className={control}
+        value={filters.month}
+        onChange={(e) => change({ month: e.target.value })}
+      >
+        <option value="">All Months</option>
+        {Array.from({ length: 12 }, (_, index) => (
+          <option key={index} value={String(index + 1).padStart(2, "0")}>
+            {new Date(2000, index, 1).toLocaleString("en-US", { month: "long" })}
           </option>
         ))}
       </select>

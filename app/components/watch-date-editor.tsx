@@ -12,6 +12,7 @@ import {
 
 type WatchDateEditorProps = {
   allowDelete?: boolean;
+  variant?: "default" | "menu";
   className?: string;
   onChanged?: (watch: UserMovieWatch | null) => void;
   triggerLabel?: string;
@@ -26,6 +27,7 @@ function yesterdayDateKey() {
 
 export default function WatchDateEditor({
   allowDelete = false,
+  variant = "default",
   className = "",
   onChanged,
   triggerLabel = "Change date",
@@ -88,7 +90,7 @@ export default function WatchDateEditor({
           setSelectedDate(watch.watchedDate ?? movieWatchDateKey());
           setIsOpen(true);
         }}
-        className={`text-xs font-black text-yellow-300 underline decoration-yellow-400/50 underline-offset-4 transition hover:text-yellow-200 ${className}`}
+        className={variant === "menu" ? className : `text-xs font-black text-yellow-300 underline decoration-yellow-400/50 underline-offset-4 transition hover:text-yellow-200 ${className}`}
       >
         {triggerLabel}
       </button>
