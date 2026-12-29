@@ -37,10 +37,10 @@ export default function RecapActions({ data }: { data: MonthlyCard }) {
 
         <button
           type="button"
-          className="min-h-11 rounded-xl bg-yellow-400 px-4 font-bold text-black"
+          className="min-h-11 w-full px-3 text-left"
           onClick={share}
         >
-          Share recap
+          Share Monthly Recap
         </button>
       <p role="status" className="mt-1 text-sm">
         {notice}

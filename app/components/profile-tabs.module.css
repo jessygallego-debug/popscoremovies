@@ -12,8 +12,9 @@
     "profile"
     "journey"
     "favorites"
-    "dna"
+    "month"
     "annual"
+    "dna"
     "achievements"
     "activity";
   align-items: start;
@@ -28,7 +29,7 @@
 }
 @media (min-width: 64rem) {
   .journalLayout {
-    grid-template-columns: minmax(11rem, 18fr) minmax(0, 82fr);
+    grid-template-columns: minmax(12rem, 18fr) minmax(0, 82fr);
     grid-template-areas: "profile watches";
   }
 }
@@ -36,6 +37,7 @@
 .statsLayout > .sidebar { grid-area: profile; }
 .journey { grid-area: journey; }
 .favorites { grid-area: favorites; }
+.month { grid-area: month; min-width: 0; }
 .dna { grid-area: dna; }
 .annual { grid-area: annual; }
 .achievements { grid-area: achievements; }
@@ -64,12 +66,13 @@
 
 @media (min-width: 64rem) {
   .statsLayout {
-    grid-template-columns: minmax(11rem, 18fr) minmax(0, 82fr);
+    grid-template-columns: minmax(12rem, 18fr) minmax(0, 82fr);
     grid-template-areas:
       "profile journey"
       "profile favorites"
-      "profile dna"
+      "profile month"
       "profile annual"
+      "profile dna"
       "profile achievements"
       "profile activity";
   }
@@ -77,12 +80,13 @@
 
 @media (min-width: 80rem) {
   .statsLayout {
-    grid-template-columns: minmax(11rem, 18fr) minmax(0, 60fr) minmax(13rem, 22fr);
+    grid-template-columns: minmax(12rem, 18fr) minmax(0, 60fr) minmax(13rem, 22fr);
     grid-template-areas:
       "profile journey sidebar"
       "profile favorites sidebar"
-      "profile dna sidebar"
-      "profile annual sidebar";
+      "profile month sidebar"
+      "profile annual sidebar"
+      "profile dna sidebar";
   }
 
   .activitySidebar {
@@ -105,5 +109,40 @@
     width: 100%;
     flex-wrap: wrap;
     justify-content: center;
+  }
+}
+
+.actions {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: min(14rem, 80vw);
+  padding: .375rem;
+  border: 1px solid #ffffff20;
+  border-radius: 1rem;
+  background: #101829;
+  box-shadow: 0 12px 36px #0009;
+  font-size: .875rem;
+  font-weight: 600;
+  color: #f1f5f9;
+}
+.actions :is(button, a) {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 .75rem;
+  border-radius: .625rem;
+}
+.actions :is(button, a):is(:hover, :focus-visible) {
+  background: #ffffff0d;
+  color: #fde047;
+}
+
+@media (min-width: 64rem) {
+  .actions {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
   }
 }

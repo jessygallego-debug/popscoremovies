@@ -366,13 +366,11 @@ export default function ShareTopMoviesButton({
     <div className="flex flex-col items-end gap-1">
       <button
         type="button"
-        aria-label={isOwnProfile ? "Share My Top 5" : `Share ${username}'s Top 5`}
         disabled={isSharing || visibleMovies.length === 0}
         onClick={() => void share()}
-        className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-xl border border-purple-400/40 bg-purple-400/10 px-3 text-xs font-black text-purple-200 transition hover:bg-purple-400/20 disabled:cursor-wait disabled:opacity-50 sm:min-h-10 sm:px-4"
+        className="min-h-11 w-full px-3 text-left disabled:opacity-50"
       >
-        <span className="sm:hidden">Share</span>
-        <span className="hidden sm:inline">Share Top 5</span>
+        Share Top 5 Movies
       </button>
       {status ? (
         <p role="status" className="max-w-56 text-right text-[10px] font-bold text-slate-400">

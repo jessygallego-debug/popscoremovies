@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import MoviePosterImage from "@/app/components/movie-poster-image";
-import ShareTopMoviesButton from "@/app/components/share-top-movies-button";
 import {
   updateProfileTopMovies,
   type ProfileTopMovie,
@@ -277,13 +276,6 @@ export default function ProfileTopMovies({
           <h2 id="top-five-heading" className="text-xl font-black text-white sm:text-2xl">{isOwnProfile ? "My Top 5 Movies" : "Top 5 Movies"}</h2>
         </div>
         <div className="flex shrink-0 items-start gap-2">
-          {isOwnProfile && movies.length ? (
-            <ShareTopMoviesButton
-              isOwnProfile={isOwnProfile}
-              movies={movies}
-              username={username}
-            />
-          ) : null}
           {isOwnProfile ? (
             <button type="button" onClick={openEditor} className="min-h-9 shrink-0 rounded-xl border border-yellow-400/35 bg-yellow-400/10 px-3 text-xs font-black text-yellow-200 transition hover:bg-yellow-400/20 sm:min-h-10 sm:px-4">
               {movies.length ? "Edit Top 5" : "Add Movie"}

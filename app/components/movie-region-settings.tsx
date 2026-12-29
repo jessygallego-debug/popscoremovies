@@ -29,7 +29,7 @@ function RegionForm({ initialRegion }: { initialRegion: string }) {
         setSaving(false);
       }
     }}>
-      <h2 className="text-lg font-black text-yellow-300">Movie settings</h2>
+      <h2 id="movie-settings" className="scroll-mt-24 text-lg font-black text-yellow-300">Movie settings</h2>
       <label className="mt-4 block">
         <span className="font-bold text-white">Movie region</span>
         <select value={region} onChange={event => { setRegion(event.target.value); setMessage(""); }} disabled={saving}

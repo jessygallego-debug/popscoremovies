@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import MoviePosterImage from "@/app/components/movie-poster-image";
-import ShareMovieActivityButton from "@/app/components/share-movie-activity-button";
 import WatchDateEditor from "@/app/components/watch-date-editor";
 import {
   getWatchActivityYears,
@@ -62,13 +61,13 @@ export default function YearlyMovieActivity({
   journal = false,
   isOwnProfile,
   ratings,
-  username,
+  recapActivity,
   watches,
   watchesUnavailable = false,
 }: {
   isOwnProfile: boolean;
   ratings: UserMovieRating[];
-  username: string;
+  recapActivity?: ReturnType<typeof getYearlyMovieActivity>;
   watches: UserMovieWatch[];
   journal?: boolean;
   watchesUnavailable?: boolean;
@@ -79,7 +78,7 @@ export default function YearlyMovieActivity({
   const activityYears = getWatchActivityYears(watches);
   const selectableYears = activityYears.includes(currentYear) ? activityYears : [currentYear, ...activityYears];
   const requestedYear = Number(searchParams.get("activityYear"));
-  const visibleYear = selectableYears.includes(requestedYear) ? requestedYear : Number(activityYears[0] ?? currentYear);
+  const visibleYear = recapActivity?.year ?? (selectableYears.includes(requestedYear) ? requestedYear : Number(activityYears[0] ?? currentYear));
   const requestedMonth = Number(searchParams.get("journalMonth"));
   const lastMonth = visibleYear === currentYear ? now.getMonth() + 1 : 12;
   const month = journal && Number.isInteger(requestedMonth) && requestedMonth > 0 && requestedMonth <= lastMonth ? requestedMonth : 0;
@@ -100,8 +99,8 @@ export default function YearlyMovieActivity({
   }
 
   const activity = useMemo(
-    () => getYearlyMovieActivity({ ratings, watches, year: visibleYear }),
-    [ratings, visibleYear, watches]
+    () => recapActivity ?? getYearlyMovieActivity({ ratings, watches, year: visibleYear }),
+    [ratings, visibleYear, watches, recapActivity]
   );
   const ratingsByMovie = useMemo(
     () => new Map(ratings.map((rating) => [rating.movieId, rating])),
@@ -122,29 +121,8 @@ export default function YearlyMovieActivity({
   const previewSize = 24;
   const visibleWatches = showAll ? filtered : filtered.slice(0, previewSize);
 
-  const yearPicker = selectableYears.length > 1 ? (
-              <label className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">
-                <span className="sr-only sm:not-sr-only">Year</span>
-                <span className="relative inline-flex sm:ml-2">
-                <select
-                  aria-label="Select movie activity year"
-                  value={visibleYear}
-                  onChange={event => changePeriod(Number(event.target.value), 0)}
-                  className="min-h-9 appearance-none rounded-xl border border-yellow-400/35 bg-slate-950 pl-2 pr-7 text-xs font-black normal-case tracking-normal text-yellow-300 outline-none focus:border-yellow-300 sm:min-h-10 sm:pl-3 sm:pr-8 sm:text-sm"
-                >
-                  {selectableYears.map((year) => (
-                    <option key={year} value={year}>{year}</option>
-                  ))}
-                </select>
-                  <svg aria-hidden="true" viewBox="0 0 10 6" className="pointer-events-none absolute right-2.5 top-1/2 h-1.5 w-2.5 -translate-y-1/2 fill-yellow-300">
-                    <path d="M0 0h10L5 6z" />
-                  </svg>
-                </span>
-              </label>
-            ) : null;
-
   return !journal ? (
-      <section id="movie-activity" aria-labelledby="annual-activity-heading" className={`${styles.annual} min-w-0 scroll-mt-24 border-b border-white/10 pb-5`}>
+      <section id="movie-activity" aria-labelledby="annual-activity-heading" className={`${styles.annual} min-w-0 scroll-mt-24 rounded-2xl bg-white/[0.035] p-4 sm:p-5`}>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1">
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-yellow-300">
@@ -154,14 +132,7 @@ export default function YearlyMovieActivity({
               Your {visibleYear}
             </h2>
           </div>
-          <div className="flex items-center justify-end gap-2">
-            {yearPicker}
-            {isOwnProfile && activity.totalWatches > 0 ? <ShareMovieActivityButton
-              activity={activity}
-              isOwnProfile={isOwnProfile}
-              username={username}
-            /> : null}
-          </div>
+
         </div>
 
         {watchesUnavailable ? (
@@ -186,7 +157,7 @@ export default function YearlyMovieActivity({
 
             <figure className="mt-5">
               <figcaption className="text-sm font-black text-white">Monthly Watch Activity</figcaption>
-              <ol className="mt-2 grid grid-cols-12 gap-1 sm:gap-2">
+              <ol className="mt-2 grid grid-cols-6 gap-2 min-[420px]:grid-cols-12 min-[420px]:gap-1 sm:gap-2">
                 {MONTHS.map((month, index) => {
                   const count = activity.monthlyCounts[index];
                   const future = count === 0 && (visibleYear > currentYear || (visibleYear === currentYear && index > now.getMonth()));
@@ -207,8 +178,8 @@ export default function YearlyMovieActivity({
           </>
         ) : (
           <div className="mt-4 rounded-xl bg-white/5 p-4">
-            <p className="font-black text-white">Your movie year starts here.</p>
-            <p className="mt-1 text-sm text-slate-400">Log the movies you watch to build your annual movie recap.</p>
+            <p className="font-black text-white">No viewings recorded for {visibleYear}.</p>
+            <p className="mt-1 text-sm text-slate-400">Only viewings with a watch date appear in this recap.</p>
           </div>
         )}
       </section>

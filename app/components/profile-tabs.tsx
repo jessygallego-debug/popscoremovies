@@ -1,5 +1,12 @@
 "use client";
 
+import ShareTopMoviesButton from "./share-top-movies-button";
+import ShareMovieDnaButton from "./share-movie-dna-button";
+import ShareMovieActivityButton from "./share-movie-activity-button";
+import RecapActions from "./recap-actions";
+import { calculateMovieDna, getFullMovieDnaRatings, getMovieDnaSpotlight } from "@/lib/movie-dna";
+import { MOVIE_DNA_UNLOCK_COUNT } from "@/lib/movie-dna-insights";
+import { getYearlyMovieActivity } from "@/lib/movie-watch-stats";
 import SpoilerText from "@/app/components/spoiler-text";
 
 
@@ -7,11 +14,11 @@ import ModalSurface from "@/app/components/modal-surface";
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef, type ReactNode } from "react";
 import EmojiIcon from "@/app/components/emoji-icon";
 import FollowButton from "@/app/components/follow-button";
 import MovieDnaSection, {
-  MovieDnaSkeleton,
+  MonthInMovies, useRecap, MovieDnaSkeleton,
 } from "@/app/components/movie-dna-section";
 import MoviePosterImage from "@/app/components/movie-poster-image";
 import ProfileUsernameLink, {
@@ -451,7 +458,53 @@ function SidebarIcon({ name }: { name: "achievements" | "lists" | "overview" | "
   );
 }
 
+function ProfileActions({ children, owner }: { children: ReactNode; owner: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    function dismiss(event: Event) {
+      const open = root.current?.querySelector<HTMLDetailsElement>("details[open]");
+      if (open && event.target instanceof Node && !open.contains(event.target) &&
+          !(event.target instanceof Element && event.target.closest('[role="dialog"]'))) open.open = false;
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, []);
+  const trigger = "grid size-11 cursor-pointer list-none place-items-center rounded-full text-slate-300 hover:bg-white/5 hover:text-yellow-300 [&::-webkit-details-marker]:hidden";
+  return (
+    <div ref={root} className="relative z-20 flex shrink-0 justify-end" onKeyDown={event => {
+      if (event.key !== "Escape" || event.defaultPrevented || !root.current?.contains(event.target as Node)) return;
+      const open = root.current.querySelector<HTMLDetailsElement>("details[open]");
+      if (open) {
+        open.open = false;
+        open.querySelector("summary")?.focus();
+      }
+    }}>
+      <details name="profile-actions">
+        <summary aria-label="Share profile and recaps" className={trigger}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 fill-none stroke-current" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15V3m-5 5 5-5 5 5M5 12v8h14v-8"/></svg>
+        </summary>
+        <div className={styles.actions}>{children}</div>
+      </details>
+      {owner && <details name="profile-actions">
+        <summary aria-label="More profile options" className={trigger}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6 fill-current">{[5,12,19].map(x => <circle key={x} cx={x} cy="12" r="1.7"/>)}</svg>
+        </summary>
+        <div className={styles.actions}>
+          <Link href="/profile/edit">Edit PopFile</Link>
+          <Link href="/profile/edit#movie-settings">Movie settings</Link>
+          <Link href="/import/letterboxd">Import Movie History</Link>
+        </div>
+      </details>}
+    </div>
+  );
+}
+
 function ProfileSidebar({
+  children,
   activeTab,
   followSummary,
   onTabChange,
@@ -459,6 +512,7 @@ function ProfileSidebar({
   onOpenFollowList,
   profile,
 }: {
+  children: ReactNode;
   activeTab: TabKey;
   followSummary: FollowSummary | null;
   onTabChange: (tab: TabKey) => void;
@@ -486,22 +540,28 @@ function ProfileSidebar({
     }
   }
 
+  const currentSection = activeTab === "reviews" ? "ratings" : activeTab === "journal" || activeTab === "ratings" ? activeTab : "stats";
   const navItems: { icon: "achievements" | "lists" | "overview" | "ratings" | "reviews"; key: TabKey; label: string }[] = [
     { key: "stats", label: "Stats", icon: "overview" },
-    { key: "journal", label: "Watch Journal", icon: "lists" },
+    { key: "journal", label: "Journal", icon: "lists" },
     { key: "ratings", label: "Ratings", icon: "ratings" },
-    { key: "reviews", label: "Reviews", icon: "reviews" },
-    { key: "achievements", label: "Achievements", icon: "achievements" },
   ];
 
   return (
-    <aside className={profilePanelClass(`${styles.sidebar} w-full min-w-0 max-w-full overflow-hidden p-3.5 lg:sticky lg:top-5 lg:self-start lg:p-4`)}>
-      <div className="flex items-center gap-3 text-left lg:flex-col lg:text-center">
-        <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 lg:h-20 lg:w-20">
-          <EmojiIcon emoji={avatar.icon} label={avatar.label} size={52} />
+    <aside className={profilePanelClass(`${styles.sidebar} w-full min-w-0 max-w-full relative z-10 p-3 lg:sticky lg:top-5 lg:self-start lg:p-4`)}>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 text-left lg:flex lg:flex-col lg:text-center">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 lg:h-20 lg:w-20">
+          <EmojiIcon emoji={avatar.icon} label={avatar.label} size={42} />
         </span>
-        <div className="min-w-0 flex-1 lg:w-full">
-          <h1 className="break-all text-xl font-black text-white lg:mt-3 lg:text-2xl">
+        <div className="col-start-3 row-start-1 self-start lg:order-last lg:self-center">
+        <ProfileActions owner={Boolean(followSummary?.isOwnProfile && followSummary.currentUserId === profile.user_id)}>
+          <button type="button" onClick={shareProfile}>Share PopFile</button>
+          {children}
+          <p role="status" className="text-center text-xs text-slate-400">{shareStatus}</p>
+        </ProfileActions>
+        </div>
+        <div className="col-start-2 row-start-1 min-w-0 flex-1 lg:w-full">
+          <h1 className="break-all text-base font-black text-white lg:mt-2 lg:text-xl">
             <ProfileUsernameLink username={profile.username}>@{profile.username}</ProfileUsernameLink>
           </h1>
           {profile.favorite_genre ? (
@@ -509,9 +569,10 @@ function ProfileSidebar({
               {genreLabelForKey(profile.favorite_genre)}
             </span>
           ) : null}
-          <p className="mt-2 text-xs font-medium text-slate-400">Member since {formatDate(profile.created_at)}</p>
+          <p className="mt-2 text-xs font-medium text-slate-400 max-sm:hidden">Member since {formatDate(profile.created_at)}</p>
         </div>
       </div>
+      <p className="mt-2 text-xs text-slate-400 sm:hidden">Member since {formatDate(profile.created_at)}</p>
       <div className="mt-3 grid w-full grid-cols-2 divide-x divide-slate-700/70 border-y border-slate-700/45 py-2.5">
           <button
             type="button"
@@ -535,30 +596,7 @@ function ProfileSidebar({
           </button>
       </div>
 
-      <nav aria-label="PopFile sections" className="mt-3 flex gap-2 overflow-x-auto pb-1 lg:block lg:space-y-1 lg:overflow-visible">
-        {navItems.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            aria-current={activeTab === item.key ? "page" : undefined}
-            onClick={() => onTabChange(item.key)}
-            className={`flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-bold lg:w-full ${activeTab === item.key ? "bg-yellow-400/10 text-yellow-300" : "text-slate-300 hover:bg-white/5"}`}
-          >
-            <SidebarIcon name={item.icon} />
-            {item.label}
-          </button>
-        ))}
-      </nav>
-
-      <div className="mt-3 lg:mt-4">
-        {followSummary?.isOwnProfile ? (
-          <Link
-            href="/profile/edit"
-            className="flex min-h-9 w-full items-center justify-center rounded-lg border border-slate-600/80 bg-slate-950/45 px-3 py-1 text-xs font-black text-slate-100 transition duration-200 hover:-translate-y-0.5 hover:border-yellow-400 hover:text-yellow-300 motion-reduce:transform-none lg:min-h-10"
-          >
-            Edit PopFile
-          </Link>
-        ) : (
+      {!followSummary?.isOwnProfile && <div className="mt-3">
           <FollowButton
             className="w-full [&>button]:w-full"
             onFollowChange={onFollowChange}
@@ -568,10 +606,22 @@ function ProfileSidebar({
               username: profile.username,
             }}
           />
-        )}
-      </div>
-      <button type="button" onClick={shareProfile} className="mt-2 min-h-10 w-full rounded-lg px-3 text-xs font-bold text-yellow-300 hover:bg-white/5">Share PopFile</button>
-      <p role="status" className="text-center text-xs text-slate-400">{shareStatus}</p>
+      </div>}
+      <nav aria-label="PopFile sections" className="mt-2 grid grid-cols-3 gap-1 lg:block lg:space-y-1">
+        {navItems.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            aria-current={currentSection === item.key ? "page" : undefined}
+            onClick={() => onTabChange(item.key)}
+            className={`flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg text-sm font-bold lg:w-full lg:justify-start lg:px-3 ${currentSection === item.key ? "bg-yellow-400/10 text-yellow-300" : "text-slate-300 hover:bg-white/5"}`}
+          >
+            <span className="hidden lg:block"><SidebarIcon name={item.icon} /></span>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
     </aside>
   );
 }
@@ -793,7 +843,7 @@ function AchievementsCard({
         <button
           type="button"
           onClick={onViewAll}
-          className="text-xs font-black text-purple-300 transition hover:text-yellow-300 sm:text-sm"
+          className="min-h-11 text-xs font-semibold text-slate-300 transition hover:text-yellow-300 sm:text-sm"
         >
           View all
         </button>
@@ -875,7 +925,7 @@ function RecentActivityCard({
           <button
             type="button"
             onClick={onViewAll}
-            className="text-xs font-black text-purple-300 transition hover:text-yellow-300 sm:text-sm"
+            className="min-h-11 text-xs font-semibold text-slate-300 transition hover:text-yellow-300 sm:text-sm"
           >
             View all
           </button>
@@ -1393,7 +1443,7 @@ function FollowListDialog({
 
 export default function ProfileTabs({ username }: { username: string }) {
   const searchParams = useSearchParams();
-  const journal = searchParams.get("view") === "journal";
+  const journal = searchParams.get("view") === "journal" || searchParams.get("tab") === "journal";
   const requestedTab = searchParams.get("tab");
   const activeTab: TabKey =
     requestedTab === "ratings" ||
@@ -1405,6 +1455,11 @@ export default function ProfileTabs({ username }: { username: string }) {
   const [profile, setProfile] = useState<ProfileRecord | null>(null);
   const [ratings, setRatings] = useState<UserMovieRating[]>([]);
   const [watches, setWatches] = useState<UserMovieWatch[]>([]);
+  const fullRatings = useMemo(() => ratings.filter(hasPopScoreRating), [ratings]);
+  const dna = useMemo(() => calculateMovieDna(ratings), [ratings]);
+  const recap = useRecap(ratings, watches);
+  const year = recap.now.getFullYear();
+  const annual = useMemo(() => getYearlyMovieActivity({ ratings: fullRatings, watches, year }), [fullRatings, watches, year]);
   const [watchesUnavailable, setWatchesUnavailable] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [followSummary, setFollowSummary] = useState<FollowSummary | null>(
@@ -1653,7 +1708,7 @@ export default function ProfileTabs({ username }: { username: string }) {
     summary.totalMoviesRated,
     percentile.topPercentile
   );
-  const fullRatings = ratings.filter(hasPopScoreRating);
+
   const isOwnProfile = followSummary?.currentUserId === profile.user_id;
   const communityRanking = ratingPopulation.length && summary.totalMoviesRated ? percentile : null;
   const topMovies = editedTopMovies ?? profile.top_movies ?? [];
@@ -1667,10 +1722,22 @@ export default function ProfileTabs({ username }: { username: string }) {
         onFollowChange={setFollowSummary}
         onOpenFollowList={openFollowList}
         profile={profile}
-      />
+      >
+        {isOwnProfile && followSummary?.isOwnProfile && <>
+          {topMovies.length > 0 && <ShareTopMoviesButton isOwnProfile movies={topMovies} username={profile.username} />}
+          {getFullMovieDnaRatings(dna).length >= MOVIE_DNA_UNLOCK_COUNT && (
+            <ShareMovieDnaButton dna={dna} spotlight={getMovieDnaSpotlight(dna)} percentile={communityRanking?.topPercentile ?? null}
+              topMovies={topMovies} totalMoviesRated={summary.totalMoviesRated} username={profile.username} />
+          )}
+          {!recap.allMonths && (recap.viewings > 0 || recap.ranked.length > 0) && (
+            <RecapActions key={recap.selected} data={{month:recap.period,count:recap.unique,viewings:recap.viewings,minutes:recap.minutes,average:recap.average,top:recap.topMovie}} />
+          )}
+          {annual.totalWatches > 0 && !watchesUnavailable && <ShareMovieActivityButton key={year} activity={annual} isOwnProfile username={profile.username} />}
+        </>}
+      </ProfileSidebar>
 
       {activeTab === "journal" ? (
-        <YearlyMovieActivity journal isOwnProfile={isOwnProfile} ratings={fullRatings} username={profile.username} watches={watches} watchesUnavailable={watchesUnavailable} />
+        <YearlyMovieActivity journal isOwnProfile={isOwnProfile} ratings={fullRatings} watches={watches} watchesUnavailable={watchesUnavailable} />
       ) : activeTab === "stats" ? (
         <>
           <div className={styles.journey}>
@@ -1691,20 +1758,11 @@ export default function ProfileTabs({ username }: { username: string }) {
               username={profile.username}
             />
           </div>
+          <div className={styles.month}><MonthInMovies recap={recap} /></div>
+          <YearlyMovieActivity isOwnProfile={isOwnProfile} ratings={fullRatings} recapActivity={annual} watches={watches} watchesUnavailable={watchesUnavailable} />
           <div className={styles.dna}>
-            <MovieDnaSection
-              watches={watches}
-              key={profile.user_id}
-              ownerUserId={profile.user_id}
-              isOwnProfile={isOwnProfile}
-              percentile={communityRanking?.topPercentile ?? null}
-              ratings={ratings}
-              topMovies={topMovies}
-              totalMoviesRated={summary.totalMoviesRated}
-              username={profile.username}
-            />
+            <MovieDnaSection key={profile.user_id} ownerUserId={profile.user_id} isOwnProfile={isOwnProfile} dna={dna} />
           </div>
-          <YearlyMovieActivity isOwnProfile={isOwnProfile} ratings={fullRatings} username={profile.username} watches={watches} watchesUnavailable={watchesUnavailable} />
           <aside className={styles.activitySidebar} aria-label="Achievements and activity">
             <div className={styles.achievements}>
               <AchievementsCard summary={summary} onViewAll={() => handleTabChange("achievements")} />
@@ -1732,14 +1790,17 @@ export default function ProfileTabs({ username }: { username: string }) {
               <AllAchievements summary={summary} />
             </SectionCard>
           ) : null}
-          {activeTab === "ratings" ? (
-            <SectionCard title="Ratings History">
-              <RatingsHistory ratings={fullRatings} isOwnProfile={isOwnProfile} />
-            </SectionCard>
-          ) : null}
-          {activeTab === "reviews" ? (
-            <SectionCard title="Reviews">
-              <ReviewsHistory ratings={fullRatings} />
+          {activeTab === "ratings" || activeTab === "reviews" ? (
+            <SectionCard title={activeTab === "reviews" ? "Reviews" : "Ratings History"}>
+              <div role="group" aria-label="Ratings filter" className="mb-4 flex gap-1 rounded-xl bg-black/30 p-1">
+                {(["ratings","reviews"] as const).map(tab => (
+                  <button key={tab} type="button" aria-pressed={activeTab === tab} onClick={() => handleTabChange(tab)}
+                    className="min-h-11 flex-1 rounded-lg text-sm font-bold text-slate-300 aria-pressed:bg-white/10 aria-pressed:text-yellow-300">
+                    {tab === "ratings" ? "All Ratings" : "Reviews Only"}
+                  </button>
+                ))}
+              </div>
+              {activeTab === "ratings" ? <RatingsHistory ratings={fullRatings} isOwnProfile={isOwnProfile} /> : <ReviewsHistory ratings={fullRatings} />}
             </SectionCard>
           ) : null}
           {activeTab === "activity" ? (

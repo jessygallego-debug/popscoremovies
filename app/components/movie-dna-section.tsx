@@ -1,6 +1,5 @@
 "use client";
 
-import RecapActions from "./recap-actions";
 import ModalSurface from "@/app/components/modal-surface";
 import MonthYearPicker from "./month-year-picker";
 import Link from "next/link";
@@ -9,13 +8,10 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import MobileFilterMenu from "@/app/components/mobile-filter-menu";
 import MoviePosterImage from "@/app/components/movie-poster-image";
-import ShareMovieDnaButton from "@/app/components/share-movie-dna-button";
 import {
-  calculateMovieDna,
   monthInMovies,
   getMovieDnaGenreFilters,
   getFullMovieDnaRatings,
-  getMovieDnaSpotlight,
   getMovieDnaGenreQuestionAverages,
   getMovieDnaRatingsForGenre,
   type MovieDnaGenreStat,
@@ -25,19 +21,14 @@ import {
 import { MOVIE_DNA_UNLOCK_COUNT } from "@/lib/movie-dna-insights";
 import type { GenreKey } from "@/lib/genre-rating-config";
 import { ratingToPercent } from "@/lib/popscore-store";
-import { saveMovieDnaSnapshot, type ProfileTopMovie, type UserMovieRating, type UserMovieWatch } from "@/lib/profile-store";
+import { saveMovieDnaSnapshot, type UserMovieRating, type UserMovieWatch } from "@/lib/profile-store";
 import { posterUrl } from "@/lib/tmdb";
 import { movieHref } from "@/lib/urls";
 
 type MovieDnaSectionProps = {
   ownerUserId: string;
   isOwnProfile: boolean;
-  percentile: number | null;
-  ratings: UserMovieRating[];
-  watches: UserMovieWatch[];
-  topMovies: ProfileTopMovie[];
-  totalMoviesRated: number;
-  username: string;
+  dna: MovieDnaResult;
 };
 
 function panelClass(className = "") {
@@ -52,15 +43,19 @@ function insightGenre(dna: MovieDnaResult) {
   return dna.favoriteGenre ?? dna.mostRatedGenre;
 }
 
-function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionProps, "ratings" | "watches" | "isOwnProfile">) {
+export function useRecap(ratings: UserMovieRating[], watches: UserMovieWatch[]) {
   const today=new Date();
   const current=today.getFullYear()+"-"+String(today.getMonth()+1).padStart(2,"0");
-  const requested=useSearchParams().get("month");
+  const params = useSearchParams();
+  const year = Number(params.get("activityYear"));
+  const fallback = Number.isInteger(year) && year >= 1900 && year <= today.getFullYear() ? year + current.slice(4) : current;
+  const requested = params.get("month") ?? fallback;
   const selected = requested && /^(19|20)\d\d(-(0[1-9]|1[012]))?$/.test(requested) && requested<=current ? requested : current;
   function chooseMonth(year: number, month: number) {
     const value = month === 0 ? String(year) : year + "-" + String(month).padStart(2, "0");
     const url = new URL(window.location.href);
     url.searchParams.set("month", value > current ? current : value);
+    url.searchParams.set("activityYear", String(year));
     window.history.replaceState(null, "", url);
   }
 
@@ -72,21 +67,28 @@ function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionP
   const minutes=events.reduce((n,w)=>n+(w.runtimeMinutes??0),0);
   const { topMovie, mostWatchedGenre, highest, average, ranked } = monthInMovies(ratings, watches, now, allMonths);
   const time = [minutes >= 60 && Math.floor(minutes / 60).toLocaleString("en-US") + "h", minutes % 60 && minutes % 60 + "m"].filter(Boolean).join(" ");
+  return { selected, allMonths, now, period, chooseMonth, unique, viewings: events.length,
+    minutes, time, topMovie, mostWatchedGenre, highest, average, ranked };
+}
+
+export function MonthInMovies({ recap }: { recap: ReturnType<typeof useRecap> }) {
+  const { selected, allMonths, now, period, chooseMonth, unique, viewings, time, topMovie, mostWatchedGenre, highest, average, ranked } = recap;
+  const today = new Date();
   const metrics = [
     { label: "Unique films", value: unique.toLocaleString("en-US"), path: "M3 5h18v15H3z M3 10h18 M9 5l-3 5 M15 5l-3 5 M21 5l-3 5" },
-    { label: "Viewings", value: events.length.toLocaleString("en-US"), path: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0" },
+    { label: "Viewings", value: viewings.toLocaleString("en-US"), path: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0" },
     { label: "Watch time", value: time, path: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2" },
     { label: "Avg. score", value: average === null ? null : average + "%", path: "M12 2l3 6.5 7 1-5 5 1 7-6-3.5-6 3.5 1-7-5-5 7-1Z" },
   ];
   return (
-    <section id="month-in-movies" aria-label="Your Month in Movies" className={panelClass("mb-4 p-4 sm:p-5")}>
+    <section id="month-in-movies" aria-label="Your Month in Movies" className="scroll-mt-24 min-w-0 rounded-2xl bg-white/[0.035] p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-xl font-black text-white">Your Month in Movies</h3>
+        <h2 className="text-xl font-black text-white sm:text-2xl">Your Month in Movies</h2>
         <MonthYearPicker label="Ratings" allowAll month={allMonths ? 0 : now.getMonth()+1} year={now.getFullYear()}
           years={Array.from({length:today.getFullYear()-1899}, (_, i) => today.getFullYear()-i)}
           onChange={chooseMonth} />
       </div>
-      <div className="my-3 grid gap-3 sm:grid-cols-2">
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-violet-400/10 to-slate-950/60 sm:col-span-2">
             <dl className="grid grid-cols-2 gap-y-4 py-4 sm:grid-cols-4">
               {metrics.map(({ label, value, path }) => (
@@ -132,12 +134,11 @@ function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionP
             <p className="mt-2 text-sm text-slate-300"><strong className="text-white">{mostWatchedGenre.name}</strong> · <strong className="text-yellow-300">{mostWatchedGenre.count} {mostWatchedGenre.count === 1 ? "movie" : "movies"} watched</strong></p>
           </div>}
         </div>
-        {!events.length && !ranked.length ? <p>No recorded activity this {allMonths ? "year" : "month"}.</p> : <>
           {ranked.length > 0 && (
-            <details key={"ratings-" + selected} className="group/ratings my-4 rounded-2xl border border-white/10 bg-slate-950/40">
-              <summary className="flex cursor-pointer list-none items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold hover:bg-white/5 focus-visible:outline-yellow-300 [&::-webkit-details-marker]:hidden">
-                <span>{allMonths ? "Explore yearly ratings" : "Explore monthly ratings"}<span className="block text-xs font-normal text-slate-400">{period}</span></span>
-                <span className="ml-auto rounded-full bg-white/10 px-2.5 py-1 text-xs tabular-nums">{ranked.length}</span>
+            <details key={"ratings-" + selected} className="group/ratings mt-1">
+              <summary className="flex cursor-pointer list-none items-center gap-2 py-3 text-sm font-semibold text-yellow-300 hover:underline focus-visible:outline-yellow-300 [&::-webkit-details-marker]:hidden">
+                <span>{allMonths ? "Explore yearly ratings" : "Explore monthly ratings"}<span className="ml-2 hidden text-xs font-normal text-slate-400 sm:inline">{period}</span></span>
+                <span className="rounded-full bg-white/10 px-2.5 py-1 text-xs tabular-nums">{ranked.length}</span>
                 <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 shrink-0 text-yellow-300 motion-safe:transition-transform group-open/ratings:rotate-180">
                   <path d="m5 8 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
@@ -154,8 +155,6 @@ function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionP
               </ul>
             </details>
           )}
-          {isOwnProfile&&<RecapActions key={"share-" + selected} data={{month:period,count:unique,viewings:events.length,minutes,average,genre:mostWatchedGenre?.name,top:topMovie}}/>}
-        </>}
     </section>
   );
 }
@@ -460,19 +459,8 @@ export function MovieDnaSkeleton() {
   );
 }
 
-export default function MovieDnaSection({
-  watches,
-  ownerUserId,
-  isOwnProfile,
-  percentile,
-  ratings,
-  topMovies,
-  totalMoviesRated,
-  username,
-}: MovieDnaSectionProps) {
-  const dna = useMemo(() => calculateMovieDna(ratings), [ratings]);
+export default function MovieDnaSection({ ownerUserId, isOwnProfile, dna }: MovieDnaSectionProps) {
   const count = getFullMovieDnaRatings(dna).length;
-  const spotlight = getMovieDnaSpotlight(dna);
   useEffect(() => {
     if (!isOwnProfile || count < MOVIE_DNA_UNLOCK_COUNT) return;
     let cancelled = false;
@@ -502,33 +490,19 @@ export default function MovieDnaSection({
           <span aria-hidden="true" className="text-2xl text-purple-400 sm:text-3xl">🧬</span>
           <h2 id="movie-dna-heading" className="min-w-0 text-lg font-black text-white sm:text-2xl">Your Movie DNA</h2>
         </div>
-        {isOwnProfile && count >= MOVIE_DNA_UNLOCK_COUNT ? (
-          <ShareMovieDnaButton
-            dna={dna}
-            spotlight={spotlight}
-            percentile={percentile}
-            topMovies={topMovies}
-            totalMoviesRated={totalMoviesRated}
-            username={username}
-          />
-        ) : !isOwnProfile ? (
-          <Link href="/#rate-movie-search" className="inline-flex min-h-10 items-center text-sm font-bold text-yellow-300 hover:underline">Rate a movie</Link>
-        ) : null}
         <p className="col-span-2 ml-9 text-sm font-medium text-slate-400 sm:ml-12">Built from the genre questions you answer when you rate.</p>
       </div>
 
       <div className="mt-2.5 sm:mt-4">
-        <MonthInMovies ratings={ratings} watches={watches} isOwnProfile={isOwnProfile}/>
         {count < 5 ? (
           <UnlockCard count={count} />
         ) : (
           <div className="space-y-4 sm:space-y-5">
-            {isOwnProfile && <Link href="/rate" className="inline-flex min-h-10 items-center text-sm font-bold text-yellow-300 hover:underline">Rate a movie</Link>}
             <SummaryCard dna={dna} />
-            <details className="group rounded-2xl border border-slate-700/60 bg-[#081020]/65">
-              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-sm font-black text-slate-200 transition duration-200 hover:text-yellow-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300">
+            <details className="group">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-yellow-300 transition duration-200 hover:text-yellow-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300">
                 Explore Your Full Movie DNA
-                <span aria-hidden="true" className="text-lg text-purple-300 transition duration-200 group-open:rotate-180 motion-reduce:transform-none">⌄</span>
+                <span aria-hidden="true" className="text-lg text-yellow-300 transition duration-200 group-open:rotate-180 motion-reduce:transform-none">⌄</span>
               </summary>
               <div className="border-t border-slate-700/60 p-3 sm:p-4">
                 <CoreBreakdown dna={dna} />

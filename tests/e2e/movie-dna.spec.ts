@@ -435,9 +435,10 @@ test("owner previews one genuine spotlight and shares or downloads a private Sto
   await mockPopFile(page, actionSpotlightRatings());
   await page.goto("/profile/movie_fan#movie-dna");
   const section = page.locator("#movie-dna");
-  await expect(section.getByRole("heading", { name: "Your Month in Movies" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your Month in Movies" })).toBeVisible();
   await expect(section.getByText("Movie DNA spotlight", { exact: true })).toHaveCount(0);
-  const open = section.getByRole("button", { name: "Share My Movie DNA" });
+  await page.getByLabel("Share profile and recaps").click();
+  const open = page.getByRole("button", { name: "Share Movie DNA", exact:true });
   await open.click();
   const dialog = page.getByRole("dialog", { name: "Share Movie DNA" });
   await expect(dialog.getByRole("button", { name: "Story / Reel · 9:16" })).toHaveAttribute("aria-pressed", "true");
@@ -480,7 +481,7 @@ test("owner previews one genuine spotlight and shares or downloads a private Sto
   await expect(page.locator("#movie-dna").getByRole("heading", { name: "Your Movie DNA" })).toBeVisible();
   await expect(page.locator("#movie-dna").getByRole("button", { name: /Share.*DNA/ })).toHaveCount(0);
   await expect(page.locator("#movie-dna").getByRole("heading", { name: "Action: Action Sequences" })).toHaveCount(0);
-  await expect(page.locator("#movie-dna").getByRole("link", { name: "Rate a movie", exact: true })).toHaveAttribute("href", "/#rate-movie-search");
+  await expect(page.locator("#movie-dna").getByRole("link", { name: "Rate a movie", exact: true })).toHaveCount(0);
 });
 
 test("spoiler reviews stay hidden until revealed", async ({ page })=>{
@@ -592,7 +593,12 @@ test("monthly card wraps its linked poster and title on desktop and mobile", asy
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await link.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
-  await expect(card.getByRole("button",{name:"Share recap"})).toBeVisible();
+  const trigger = page.getByLabel("Share profile and recaps");
+  await trigger.click();
+  await expect(page.getByRole("button",{name:"Share Monthly Recap"})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Share Yearly Recap"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
   await expect(card.getByText(/Download portrait|Download Story|Include my top movie/i)).toHaveCount(0);
   const summary = card.locator("summary").filter({hasText:"Explore monthly ratings"});
   await summary.click();
@@ -600,8 +606,8 @@ test("monthly card wraps its linked poster and title on desktop and mobile", asy
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await summary.press("Enter");
   const menu = page.getByRole("navigation",{name:"PopFile sections"});
-  const journalButton = menu.getByRole("button",{name:"Watch Journal"});
-  await expect(menu.getByRole("button")).toHaveText(["Stats","Watch Journal","Ratings","Reviews","Achievements"]);
+  const journalButton = menu.getByRole("button",{name:"Journal"});
+  await expect(menu.getByRole("button")).toHaveText(["Stats","Journal","Ratings"]);
   await expect(page.getByRole("navigation",{name:"Stats views"})).toHaveCount(0);
   await page.setViewportSize({width:1304,height:900});
   const stats = menu.getByRole("button",{name:"Stats",exact:true});
@@ -639,6 +645,52 @@ test("shows the zero and progress unlock states", async ({ page }) => {
   await expect(page.getByText("Movie DNA spotlight", { exact: true })).toHaveCount(0);
 });
 
+test("compact profile navigation, owner menus and shared year", async ({page}) => {
+  await mockPopFile(page, browserRatings);
+  await page.route("**/rest/v1/user_movie_watches?**", route => route.fulfill({json: browserRatings.map((movie,i) => ({
+    id: "entry-" + i, user_id: "user-1", movie_id: movie.movieId, watched_date: i < 4 ? "2026-01-05" : "2026-02-12",
+    runtime_minutes: 107, movie_metadata: {title: movie.movieTitle, genreNames: ["Horror"]},
+    created_at: movie.created_at, updated_at: movie.created_at, watch_type:"first_watch"
+  }))}));
+  await page.goto("/profile/movie_fan?tab=stats&month=2026-01");
+  const menu = page.getByRole("navigation",{name:"PopFile sections"});
+  const dna = page.locator("#movie-dna");
+  await expect(dna).toBeVisible();
+  const lifetime = await dna.innerText();
+  for (const width of [320,390,768,1440]) {
+    await page.setViewportSize({width,height:920});
+    await expect(menu.getByRole("button")).toHaveText(["Stats","Journal","Ratings"]);
+    expect(await menu.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect(page.getByText("Monthly Watch Activity")).toBeVisible();
+    if (width === 320 || width === 1440) {
+      await page.getByLabel("Share profile and recaps").click();
+      await expect(page.getByRole("button",{name:"Share Yearly Recap"})).toBeVisible();
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({path:"artifacts/stats-share-"+width+".png"});
+      await page.keyboard.press("Escape");
+    }
+    await page.screenshot({path:"artifacts/stats-review-"+width+".png",fullPage:true});
+  }
+  await page.getByLabel("More profile options").click();
+  await expect(page.getByRole("link",{name:"Movie settings"})).toHaveAttribute("href","/profile/edit#movie-settings");
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Ratings year").selectOption("2025");
+  await expect(page.locator("#annual-activity-heading")).toContainText("2025");
+  expect(await dna.innerText()).toBe(lifetime);
+  await expect(page.getByText("Monthly Watch Activity")).toHaveCount(0);
+  await menu.getByText("Ratings").click();
+  await page.getByRole("button",{name:"Reviews Only"}).click();
+  await expect(page).toHaveURL(/tab=reviews/);
+  await page.reload();
+  await expect(page.getByRole("button",{name:"Reviews Only"})).toHaveAttribute("aria-pressed","true");
+  await page.getByRole("button",{name:"All Ratings"}).click();
+  await expect(page.getByRole("heading",{name:"Ratings History"})).toBeVisible();
+  await menu.getByText("Stats").click();
+  await page.getByRole("heading",{name:"Achievements",exact:true}).locator("..").getByText("View all").click();
+  await expect(page.getByRole("heading",{name:"All Achievements"})).toBeVisible();
+});
+
 test("Stats labels the overview and rating streaks", async ({ page }) => {
   const proRatings = Array.from({ length: 100 }, (_, index) => {
     const source = browserRatings[index % browserRatings.length];
@@ -666,9 +718,8 @@ test("Stats labels the overview and rating streaks", async ({ page }) => {
     .allTextContents();
   expect(navigationLabels.map((label) => label.trim())).toEqual([
     "Stats",
+    "Journal",
     "Ratings",
-    "Reviews",
-    "Achievements",
   ]);
 
 });
@@ -723,7 +774,7 @@ test("PopFile section buttons return the page to the top", async ({ page }) => {
   await page.setViewportSize({ height: 420, width: 1280 });
   await page.goto("/profile/movie_fan");
 
-  for (const tabName of ["Ratings", "Reviews", "Achievements"]) {
+  for (const tabName of ["Ratings", "Stats", "Journal"]) {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
     await page
@@ -824,7 +875,8 @@ test("renders the full Movie DNA, links, filters, and share/download controls", 
     }
   });
   const topFiveDownloadPromise = page.waitForEvent("download");
-  await topFive.getByRole("button", { name: "Share My Top 5" }).click();
+  await page.getByLabel("Share profile and recaps").click();
+  await page.getByRole("button", { name: "Share Top 5 Movies" }).click();
   const topFiveDownload = await topFiveDownloadPromise;
   expect(topFiveDownload.suggestedFilename()).toBe(
     "movie-fan-top-5-movies.png"
@@ -834,7 +886,7 @@ test("renders the full Movie DNA, links, filters, and share/download controls", 
     join(process.cwd(), "artifacts", "top-5-movies-share.png")
   );
   await expect(
-    topFive.getByText("Top 5 image downloaded and PopFile link copied.")
+    page.getByText("Top 5 image downloaded and PopFile link copied.")
   ).toBeVisible();
   expect(posterRecoveryRequests).toHaveLength(3);
 
@@ -850,7 +902,8 @@ test("renders the full Movie DNA, links, filters, and share/download controls", 
   await expect(topFiveDialog).toHaveCount(0);
   await expect(topFive.getByText("Catalog Favorite", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Share My Movie DNA" }).click();
+  if (!(await page.getByRole("button",{name:"Share Movie DNA",exact:true}).isVisible())) await page.getByLabel("Share profile and recaps").click();
+  await page.getByRole("button", { name: "Share Movie DNA", exact:true }).click();
   const shareDialog = page.getByRole("dialog", { name: "Share Movie DNA" });
   await expect(shareDialog).toBeVisible();
   await expect(shareDialog.getByText("Highest-Rated Genre", { exact: true })).toBeVisible();
@@ -935,10 +988,10 @@ test("Movie DNA is responsive and produces desktop and mobile screenshots", asyn
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   const titleBox = await page.getByRole("heading", { name: "Your Movie DNA", exact: true }).boundingBox();
-  const shareBox = await page.getByRole("button", { name: "Share DNA" }).boundingBox();
+  const shareBox = await page.getByLabel("Share profile and recaps").boundingBox();
   expect(titleBox).not.toBeNull();
   expect(shareBox).not.toBeNull();
-  expect(Math.abs(titleBox!.y - shareBox!.y)).toBeLessThanOrEqual(12);
+  expect(shareBox!.y).toBeLessThan(titleBox!.y);
   await expect(section).toBeVisible();
   const mobileLayout = await page.evaluate(() => ({
     clientWidth: document.documentElement.clientWidth,
@@ -997,7 +1050,8 @@ test("distinctive DNA persists only its owner's history and keeps sharing consis
   await page.reload();
   await expect(section.getByRole("heading", { name: "Your Movie DNA", exact: true })).toBeVisible();
   await expect.poll(() => writes.length).toBe(1);
-  await page.getByRole("button", { name: "Share My Movie DNA" }).click();
+  if (!(await page.getByRole("button",{name:"Share Movie DNA",exact:true}).isVisible())) await page.getByLabel("Share profile and recaps").click();
+  await page.getByRole("button", { name: "Share Movie DNA", exact:true }).click();
   const share = page.getByRole("dialog", { name: "Share Movie DNA" });
   await expect(share.getByText("The Comfort Watcher", { exact: true })).toBeVisible();
   await expect(share.getByText("Horror", { exact: true })).toBeVisible();
@@ -1043,7 +1097,9 @@ for (const width of [390, 1280]) {
     const movieLink = page.locator("#top-five-movies a").first();
     const movieUrl = new URL((await movieLink.getAttribute("href"))!, "http://localhost");
     expect(movieUrl.searchParams.get("returnTo")).toBe("/profile/movie_fan?tab=stats#top-five-movies");
-    await expect(page.getByRole("button",{name:"Share recap",exact:true})).toHaveCount(0);
+    await expect(page.getByLabel("More profile options")).toHaveCount(0);
+    await page.getByLabel("Share profile and recaps").click();
+    await expect(page.getByRole("button",{name:/Share (Monthly|Yearly) Recap/})).toHaveCount(0);
     const personalShare = page.getByRole("button", { name: /share.*(?:movie dna|top 5|activity|rating)/i });
     await expect(page.getByRole("button", { name: "Share PopFile" })).toBeVisible();
     await expect(personalShare).toHaveCount(0);
