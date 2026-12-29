@@ -2,6 +2,7 @@
 
 import RecapActions from "./recap-actions";
 import ModalSurface from "@/app/components/modal-surface";
+import MonthYearPicker from "./month-year-picker";
 import Link from "next/link";
 import {useSearchParams} from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -72,24 +73,9 @@ function MonthInMovies({ ratings, watches, isOwnProfile }: Pick<MovieDnaSectionP
     <section id="month-in-movies" aria-label="Your Month in Movies" className={panelClass("mb-4 p-4 sm:p-5")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-xl font-black text-white">Your Month in Movies</h3>
-        <div className="flex max-w-full items-center divide-x divide-white/15 rounded-xl border border-white/15 bg-slate-950 text-sm font-bold text-yellow-300">
-          <select aria-label="Ratings month" value={now.getMonth()+1}
-            onChange={e => chooseMonth(now.getFullYear(), Number(e.target.value))}
-            className="min-h-11 min-w-0 rounded-l-xl bg-slate-950 px-2 focus-visible:outline-yellow-300">
-            {Array.from({length:12}, (_, i) => (
-              <option key={i} value={i+1} disabled={now.getFullYear() === today.getFullYear() && i > today.getMonth()}>
-                {new Date(2000,i,1).toLocaleString("en-US",{month:"long"})}
-              </option>
-            ))}
-          </select>
-          <select aria-label="Ratings year" value={now.getFullYear()}
-            onChange={e => chooseMonth(Number(e.target.value), now.getMonth()+1)}
-            className="min-h-11 min-w-0 rounded-r-xl bg-slate-950 px-2 focus-visible:outline-yellow-300">
-            {Array.from({length:today.getFullYear()-1899}, (_, i) => (
-              <option key={i}>{today.getFullYear()-i}</option>
-            ))}
-          </select>
-        </div>
+        <MonthYearPicker label="Ratings" month={now.getMonth()+1} year={now.getFullYear()}
+          years={Array.from({length:today.getFullYear()-1899}, (_, i) => today.getFullYear()-i)}
+          onChange={chooseMonth} />
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className={panelClass("p-3 sm:col-span-2")}>

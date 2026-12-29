@@ -1,5 +1,6 @@
 "use client";
 
+import MonthYearPicker from "./month-year-picker";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -78,11 +79,25 @@ export default function YearlyMovieActivity({
   const activityYears = getWatchActivityYears(watches);
   const selectableYears = activityYears.includes(currentYear) ? activityYears : [currentYear, ...activityYears];
   const requestedYear = Number(searchParams.get("activityYear"));
-  const [selectedYear, setSelectedYear] = useState(
-    selectableYears.includes(requestedYear) ? requestedYear : activityYears[0] ?? currentYear
-  );
+  const visibleYear = selectableYears.includes(requestedYear) ? requestedYear : Number(activityYears[0] ?? currentYear);
+  const requestedMonth = Number(searchParams.get("journalMonth"));
+  const lastMonth = visibleYear === currentYear ? now.getMonth() + 1 : 12;
+  const month = journal && Number.isInteger(requestedMonth) && requestedMonth > 0 && requestedMonth <= lastMonth ? requestedMonth : 0;
   const [showAll, setShowAll] = useState(false);
-  const visibleYear = selectableYears.includes(selectedYear) ? selectedYear : currentYear;
+
+  function changePeriod(year: number, value: number) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("activityYear", String(year));
+    if (journal) {
+      if (value && (year !== currentYear || value <= now.getMonth() + 1)) {
+        url.searchParams.set("journalMonth", String(value));
+      } else {
+        url.searchParams.delete("journalMonth");
+      }
+    }
+    window.history.replaceState(null, "", url);
+    setShowAll(false);
+  }
 
   const activity = useMemo(
     () => getYearlyMovieActivity({ ratings, watches, year: visibleYear }),
@@ -98,7 +113,14 @@ export default function YearlyMovieActivity({
   const averageMonthlyWatches = averageMonths.reduce((total, count) => total + count, 0) / averageMonths.length;
   const maxMonthlyCount = Math.max(1, ...activity.monthlyCounts);
   const knownRuntimes = activity.watches.filter(watch => Boolean(watch.runtimeMinutes)).length;
-  const visibleWatches = showAll ? activity.watches : activity.watches.slice(0, 6);
+  const filtered = month
+    ? activity.watches.filter(watch => Number(watch.watchedDate?.slice(5, 7)) === month)
+    : activity.watches;
+  const period = month
+    ? new Date(visibleYear, month - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" })
+    : String(visibleYear);
+  const previewSize = 24;
+  const visibleWatches = showAll ? filtered : filtered.slice(0, previewSize);
 
   const yearPicker = selectableYears.length > 1 ? (
               <label className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">
@@ -107,13 +129,7 @@ export default function YearlyMovieActivity({
                 <select
                   aria-label="Select movie activity year"
                   value={visibleYear}
-                  onChange={(event) => {
-                    const url = new URL(window.location.href);
-                    url.searchParams.set("activityYear", event.target.value);
-                    window.history.replaceState(null, "", url);
-                    setSelectedYear(Number(event.target.value));
-                    setShowAll(false);
-                  }}
+                  onChange={event => changePeriod(Number(event.target.value), 0)}
                   className="min-h-9 appearance-none rounded-xl border border-yellow-400/35 bg-slate-950 pl-2 pr-7 text-xs font-black normal-case tracking-normal text-yellow-300 outline-none focus:border-yellow-300 sm:min-h-10 sm:pl-3 sm:pr-8 sm:text-sm"
                 >
                   {selectableYears.map((year) => (
@@ -200,12 +216,16 @@ export default function YearlyMovieActivity({
       <section aria-labelledby="recent-watches-heading" className={styles.watches}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="recent-watches-heading" className="text-xl font-black text-white">Watch Journal</h2>
-          {yearPicker ?? <span className="text-yellow-300">{visibleYear}</span>}
-          {activity.watches.length > 6 ? (
+          <MonthYearPicker label="Watch Journal" month={month} year={visibleYear}
+            years={selectableYears} allowAll onChange={changePeriod} />
+        </div>
+        <div className="mt-2 flex items-center justify-between text-sm text-slate-400">
+          <span role="status">{filtered.length} {filtered.length === 1 ? "viewing" : "viewings"}</span>
+          {filtered.length > previewSize ? (
             <button
               type="button"
               onClick={() => setShowAll((value) => !value)}
-              className="text-xs font-black text-yellow-300 hover:text-yellow-200"
+              className="min-h-11 text-sm font-black text-yellow-300 hover:text-yellow-200"
             >
               {showAll ? "Show less" : "View all"}
             </button>
@@ -263,7 +283,7 @@ export default function YearlyMovieActivity({
         </div>
         {!visibleWatches.length ? (
           <p className="mt-2 text-sm text-slate-400">
-            {watchesUnavailable ? "Watch history is temporarily unavailable." : `No watches logged for ${visibleYear}.`} {!watchesUnavailable && isOwnProfile ? <Link href="/#rate-movie-search" className="font-bold text-yellow-300 hover:underline">Find a movie to log</Link> : null}
+            {watchesUnavailable ? "Watch history is temporarily unavailable." : `No watches logged for ${period}.`} {!watchesUnavailable && isOwnProfile ? <Link href="/#rate-movie-search" className="font-bold text-yellow-300 hover:underline">Find a movie to log</Link> : null}
           </p>
         ) : null}
       </section>

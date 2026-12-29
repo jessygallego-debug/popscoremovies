@@ -496,6 +496,39 @@ test("spoiler reviews stay hidden until revealed", async ({ page })=>{
   await expect(secret).toHaveCount(0);
 });
 
+test("journal filters watch dates and expands the year", async ({page}) => {
+  await mockPopFile(page, []);
+  const dates = [...Array(25).fill("2024-03-10"), "2024-04-10", "2025-04-10"];
+  await page.route("**/rest/v1/user_movie_watches?**", route => route.fulfill({json: dates.map((date, i) => ({
+    id: "watch-" + i, user_id: "user-1", movie_id: String(i+1), watched_date: date,
+    movie_metadata: {title: "Film " + i, posterPath: null, genreNames: ["Drama"]},
+    created_at: date + "T12:00:00Z", updated_at: date + "T12:00:00Z", watch_type: "first_watch",
+  }))}));
+  await page.setViewportSize({width:320,height:844});
+  await page.goto("/profile/movie_fan?tab=stats&view=journal&activityYear=2024");
+  const journal = page.getByRole("region",{name:"Watch Journal"});
+  const rows = journal.getByRole("article");
+  const month = journal.getByLabel("Watch Journal month");
+  await expect(rows).toHaveCount(24);
+  await journal.getByRole("button",{name:"View all"}).click();
+  await expect(rows).toHaveCount(26);
+  await month.selectOption("3");
+  await expect(rows).toHaveCount(24);
+  await expect(journal.getByText("25 viewings")).toBeVisible();
+  await month.selectOption("4");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Film 25");
+  await journal.getByLabel("Watch Journal year").selectOption("2025");
+  await expect(rows).toContainText("Film 26");
+  await page.reload();
+  await expect(month).toHaveValue("4");
+  await month.selectOption("2");
+  await expect(journal.getByText(/No watches logged for February 2025/)).toBeVisible();
+  await month.selectOption({label:"All months"});
+  await expect(rows).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test("selected month limits the ratings list across year changes", async ({page}) => {
   await mockPopFile(page, [
     rating("1",{updated:"2024-12-15T12:00:00Z"}),
