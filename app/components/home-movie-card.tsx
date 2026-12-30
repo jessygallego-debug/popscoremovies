@@ -47,7 +47,7 @@ export default function HomeMovieCard({ movie, score, rated, today, comingSoon, 
       <h3 className="mt-2 truncate text-sm font-bold sm:text-base" title={movie.title}>
         <Link data-remember-scroll prefetch={false} href={details} className="hover:text-yellow-300">{movie.title}</Link>
       </h3>
-      <p className="mt-0.5 min-h-4 text-xs text-slate-300">{release}{score && !rated && <span className="block">{ratingCount}</span>}{score && score.count < 3 && <span className="block text-yellow-200">Early score</span>}{scorePresentation && ` · ${scorePresentation.label}`}</p>
+      <p className="mt-0.5 min-h-4 text-xs text-slate-300">{release}{scorePresentation && ` · ${scorePresentation.label}`}</p>
       {!upcoming && <Link data-remember-scroll prefetch={false}
         href={rating}
         aria-label={`${action}: ${movie.title}${rated && ratingCount ? `, ${ratingCount}` : ""}`}

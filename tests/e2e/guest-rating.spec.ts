@@ -265,7 +265,7 @@ test.describe("guest rating with isolated movie and account fixtures", () => {
     }));
     await page.goto("/movies/the-dark-knight-155");
     await expect(page.getByRole("main").getByText("Community PopScore 0%", { exact: true })).toBeVisible();
-    await expect(page.getByRole("main").getByText("Early score · 1 rating", { exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByText("Burnt · 1 rating", { exact: true })).toBeVisible();
     await page.goto("/movies/fixture-documentary-2");
     await expect(page.getByRole("main").getByText("No community ratings yet", { exact: true })).toBeVisible();
   });

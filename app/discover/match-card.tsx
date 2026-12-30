@@ -51,7 +51,7 @@ export default function MatchCard({ movie, score, genre, genreLabel, today }: {
       </h3>
       <p className="mt-0.5 truncate text-xs text-slate-300">{relatedGenres[0] ?? genreLabel} · {release}</p>
       <div className="mt-1 min-h-4 text-xs text-slate-300">
-        {score && <span>PopScore: {score.score}% · {getPopScoreTitle(score.score).label} · {score.count} {score.count===1?"rating":"ratings"}{score.count<3?" · Early score":""}</span>}
+        {score && <span>PopScore: {score.score}% · {getPopScoreTitle(score.score).label} · {score.count} {score.count===1?"rating":"ratings"}</span>}
       </div>
       {validMatch && movie.explanation && <p className="mt-2 text-xs leading-relaxed text-slate-300">
         <strong>Why it fits</strong> · {movie.explanation}

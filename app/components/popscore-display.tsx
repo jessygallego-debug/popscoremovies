@@ -76,7 +76,7 @@ export default function PopScoreDisplay({
           </p>
           <p className="text-xs font-semibold text-gray-200">
             {rating && title
-              ? (rating.count === 1 ? "Early score · 1 rating" : `${title.label} · ${rating.count} ratings`)
+              ? `${title.label} · ${rating.count} ${rating.count === 1 ? "rating" : "ratings"}`
               : communityStatus === "ready" ? "Be the first to rate" : communityStatus === "loading" ? "Loading ratings…" : "Rating count unavailable"}
           </p>
         </div>
