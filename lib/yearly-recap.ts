@@ -120,31 +120,30 @@ async function sendEmail(input: { activity: ReturnType<typeof getYearlyMovieActi
 
 export async function sendYearlyRecaps(recapYear: number) {
   if (!Number.isInteger(recapYear) || recapYear < 2000 || recapYear > 2200) throw new Error("Invalid recap year.");
-  const [profiles, users, suppressions, watchRows] = await Promise.all([
-    restPages<ProfileRow>("/profiles?email_yearly_recap=eq.true&select=user_id,username"),
+  const profiles = await restPages<ProfileRow>("/profiles?email_yearly_recap=eq.true&select=user_id,username&order=user_id");
+  const empty = { eligible: 0, failed: 0, recapYear, sent: 0 };
+  if (!profiles.length) return empty;
+  const [users, suppressions] = await Promise.all([
     authUsers(),
-    restPages<{ email: string }>("/monthly_watchlist_suppressions?select=email"),
-    restPages<WatchRow>(`/user_movie_watches?watched_date=gte.${recapYear}-01-01&watched_date=lte.${recapYear}-12-31&select=*`),
+    restPages<{ email: string }>("/monthly_watchlist_suppressions?select=email&order=email"),
   ]);
-  const activeUserIds = Array.from(new Set(watchRows.map((row) => row.user_id)));
-  const ratingBatches: RatingRow[][] = [];
-  for (let index = 0; index < activeUserIds.length; index += 100) {
-    const userIds = activeUserIds.slice(index, index + 100).map(encodeURIComponent).join(",");
-    ratingBatches.push(...[await restPages<RatingRow>(`/movie_ratings?user_id=in.(${userIds})&select=*`)]);
-  }
-  const ratingRows = ratingBatches.flat();
-  const profileByUser = new Map(profiles.map((profile) => [profile.user_id, profile]));
-  const suppressed = new Set(suppressions.map((row) => row.email.trim().toLowerCase()));
-  const watchesByUser = groupBy(watchRows.map(mapWatch), (watch) => watch.userId);
-  const ratingsByUser = groupBy(ratingRows.map(mapRating), (rating) => rating.user_id);
-  const eligible = users.flatMap((user) => {
+  const profileByUser = new Map(profiles.map(profile => [profile.user_id, profile]));
+  const suppressed = new Set(suppressions.map(row => row.email.trim().toLowerCase()));
+  const recipients = users.flatMap(user => {
     const profile = profileByUser.get(user.id);
     const email = user.email?.trim();
-    const watches = watchesByUser.get(user.id) ?? [];
-    return profile && email && user.email_confirmed_at && !suppressed.has(email.toLowerCase()) && watches.length > 0
-      ? [{ activity: getYearlyMovieActivity({ ratings: ratingsByUser.get(user.id) ?? [], watches, year: recapYear }), email, profile, userId: user.id }]
-      : [];
+    return profile && email && user.email_confirmed_at && !suppressed.has(email.toLowerCase())
+      ? [{ email, profile, userId: user.id }] : [];
   });
+  if (!recipients.length) return empty;
+  const watchRows: WatchRow[] = [];
+  for (let index = 0; index < recipients.length; index += 100) {
+    const ids = recipients.slice(index, index + 100).map(item => encodeURIComponent(item.userId)).join(",");
+    const rows = await restPages<WatchRow>(`/user_movie_watches?user_id=in.(${ids})&watched_date=gte.${recapYear}-01-01&watched_date=lte.${recapYear}-12-31&select=*&order=id`);
+    for (const row of rows) watchRows.push(row);
+  }
+  const watchesByUser = groupBy(watchRows.map(mapWatch), watch => watch.userId);
+  const eligible = recipients.filter(item => watchesByUser.has(item.userId));
 
   if (eligible.length > 0) {
     await rest<unknown>("/yearly_recap_deliveries?on_conflict=user_id,recap_year", {
@@ -154,16 +153,26 @@ export async function sendYearlyRecaps(recapYear: number) {
     });
   }
 
-  const pending = await rest<DeliveryRow[]>(`/yearly_recap_deliveries?recap_year=eq.${recapYear}&status=in.(pending,failed)&select=*`);
+  const eligibleById = new Map(eligible.map(item => [item.userId, item]));
+  const pending = await restPages<DeliveryRow>(`/yearly_recap_deliveries?recap_year=eq.${recapYear}&status=in.(pending,failed)&select=*&order=id`);
+  const deliveries = pending.filter(row => eligibleById.has(row.user_id));
+  const ratingRows: RatingRow[] = [];
+  for (let index = 0; index < deliveries.length; index += 100) {
+    const ids = deliveries.slice(index, index + 100).map(row => encodeURIComponent(row.user_id)).join(",");
+    const rows = await restPages<RatingRow>(`/movie_ratings?user_id=in.(${ids})&select=*&order=id`);
+    for (const row of rows) ratingRows.push(row);
+  }
+  const ratingsByUser = groupBy(ratingRows.map(mapRating), rating => rating.user_id);
   let sent = 0;
   let failed = 0;
-  for (const delivery of pending) {
-    const item = eligible.find((candidate) => candidate.userId === delivery.user_id);
+  for (const delivery of deliveries) {
+    const item = eligibleById.get(delivery.user_id);
     if (!item) continue;
     const claimed = await rest<DeliveryRow[]>(`/yearly_recap_deliveries?id=eq.${delivery.id}&status=in.(pending,failed)`, { body: JSON.stringify({ attempts: delivery.attempts + 1, status: "sending" }), headers: { Prefer: "return=representation" }, method: "PATCH" });
     if (!claimed[0]) continue;
     try {
-      const resendId = await sendEmail({ activity: item.activity, delivery, username: item.profile.username });
+      const activity = getYearlyMovieActivity({ ratings: ratingsByUser.get(item.userId) ?? [], watches: watchesByUser.get(item.userId) ?? [], year: recapYear });
+      const resendId = await sendEmail({ activity, delivery, username: item.profile.username });
       await rest<unknown>(`/yearly_recap_deliveries?id=eq.${delivery.id}`, { body: JSON.stringify({ error_message: null, resend_email_id: resendId, sent_at: new Date().toISOString(), status: "sent" }), method: "PATCH" });
       sent += 1;
     } catch (error) {

@@ -7,6 +7,19 @@ import {
 } from "@/lib/monthly-watchlist";
 import { collectMovieReleases } from "@/lib/releases/collector";
 
+import { releaseRest } from "@/lib/releases/store";
+
+// Reuse only a successful month-end sweep covering the entire campaign month.
+async function hasRecentCollection(monthKey: string, now: Date) {
+  const end = new Date(monthKey + "T00:00:00Z");
+  end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  const since = new Date(now.getTime() - 30 * 3600_000).toISOString();
+  const runs = await releaseRest<{ report: { start: string; end: string } }[]>(
+    `release_collection_runs?status=eq.complete&finished_at=gte.${since}&select=report&order=finished_at.desc&limit=5`,
+  ).catch(() => []);
+  return runs.some(({ report }) => report?.start <= monthKey && report?.end >= end.toISOString().slice(0, 10));
+}
+
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
@@ -56,7 +69,7 @@ export async function GET(request: Request) {
         });
       }
 
-      if (process.env.MONTHLY_RELEASE_COLLECTOR_ENABLED === "true")
+      if (process.env.MONTHLY_RELEASE_COLLECTOR_ENABLED === "true" && !(await hasRecentCollection(monthKey, now)))
         await collectMovieReleases();
       const final = await generateMonthlyWatchlist(monthKey, {
         finalize: true,

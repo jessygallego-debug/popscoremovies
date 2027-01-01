@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import {
+  getMovie,
   generateMovieMetadata,
   MovieDetailPage,
 } from "@/app/movie/movie-detail-page";
-import { getMovie } from "@/lib/tmdb";
 import { movieHref, movieIdFromSlug } from "@/lib/urls";
 
 export const revalidate = 3600;

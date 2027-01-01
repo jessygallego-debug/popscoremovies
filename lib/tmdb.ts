@@ -112,6 +112,7 @@ type TmdbWatchProviderResponseKey =
   | "rent";
 
 type TmdbFetchOptions = {
+  reuseParsed?: boolean;
   strict?: boolean;
   allowNotFound?: boolean;
   signal?: AbortSignal;
@@ -366,10 +367,22 @@ export function formatReleaseMonthYear(releaseDate: string) {
   return `${monthName} ${year}`;
 }
 
-async function parseTmdbJson<T>(response: Response) {
+// Only opt-in, read-only TMDB responses. Never store request headers, user
+// preferences or supplemental provider results. Limit retention on warm workers.
+const parsedPages = new Map<string, { expires: number; value: unknown }>();
+
+async function parseTmdbJson<T>(response: Response, key?: string) {
   try {
     const jsonText = await response.text();
-    return JSON.parse(jsonText) as T;
+    const value = JSON.parse(jsonText) as T;
+    if (key && value && jsonText.length <= 256_000) {
+      if (parsedPages.size >= 64) {
+        const oldest = parsedPages.keys().next().value;
+        if (oldest) parsedPages.delete(oldest);
+      }
+      parsedPages.set(key, { expires: Date.now() + 60_000, value });
+    }
+    return value;
   } catch {
     return null;
   }
@@ -384,6 +397,13 @@ async function tmdbFetch<T>(
   if (!token) {
     if (options.strict) throw new Error("TMDB is not configured.");
     return null;
+  }
+
+  const key = options.reuseParsed && typeof window === "undefined" ? path : undefined;
+  if (key) {
+    const hit = parsedPages.get(key);
+    if (hit && hit.expires > Date.now()) return hit.value as T;
+    if (hit) parsedPages.delete(key);
   }
 
   const response = await fetch(`${TMDB_BASE_URL}${path}`, {
@@ -408,7 +428,7 @@ async function tmdbFetch<T>(
         (date !== null && (!Number.isFinite(Date.parse(date)) ||
           Date.now() - Date.parse(date) > options.maxResponseAgeSeconds * 1000))) return null;
   }
-  return parseTmdbJson<T>(response);
+  return parseTmdbJson<T>(response, key);
 }
 
 function compareWatchProviders(
@@ -811,15 +831,15 @@ async function getFuzzyMovieFallbacks(
 
 // Read the first page to discover the limit, then overlap at most three pages.
 // Yield in page order so filtering, ranking, and early termination stay stable.
-async function* moviePages(pathForPage: (page: number) => string, requestedPages: number) {
-  const first = await tmdbFetch<TmdbListResponse>(pathForPage(1));
+async function* moviePages(pathForPage: (page: number) => string, requestedPages: number, reuseParsed = false) {
+  const first = await tmdbFetch<TmdbListResponse>(pathForPage(1), { reuseParsed });
   if (!first?.results?.length) return;
   yield { ...first, results: first.results };
   const lastPage = Math.min(requestedPages, first.total_pages ?? requestedPages);
   for (let start = 2; start <= lastPage; start += 3) {
     const pages = await Promise.all(Array.from(
       { length: Math.min(3, lastPage - start + 1) },
-      (_, index) => tmdbFetch<TmdbListResponse>(pathForPage(start + index))
+      (_, index) => tmdbFetch<TmdbListResponse>(pathForPage(start + index), { reuseParsed })
     ));
     for (const page of pages) {
       if (!page?.results?.length) return;
@@ -842,15 +862,15 @@ export async function getMovies(
     resultSource === "search" ? getMovieSearchQueries(query) : [query];
 
   for (const searchQuery of searchQueries) {
-    if (uniqueMovies(movies).length >= requestedLimit) break;
+    if (movies.length >= requestedLimit && uniqueMovies(movies).length >= requestedLimit) break;
     const isOriginalQuery = searchQuery === query;
     const pageLimit =
       resultSource === "search" && !isOriginalQuery
         ? Math.min(requestedPages, 3)
         : requestedPages;
 
-    for await (const data of moviePages(page => moviesPath(searchQuery, page, genreId, preferredRegion), pageLimit)) {
-      if (uniqueMovies(movies).length >= requestedLimit) break;
+    for await (const data of moviePages(page => moviesPath(searchQuery, page, genreId, preferredRegion), pageLimit, resultSource === "discover" && Boolean(genreId))) {
+      if (movies.length >= requestedLimit && uniqueMovies(movies).length >= requestedLimit) break;
       const nextMovies = data.results.filter(
         (movie) =>
           movieMatchesGenreFilter(movie, genreId, resultSource) &&
@@ -924,6 +944,14 @@ export async function getRecommendationMovies(
   }
 
   return withoutDuplicatePremieres(movies).sort(compareLatestPopular).slice(0, requestedLimit);
+}
+
+// Questionnaire selection needs keywords but never cast, crew or videos.
+export async function getRatingMovie(id: string) {
+  if (id === String(IT_1990_POPSCORE_ID)) return getIt1990();
+  if (!/^[1-9]\d*$/.test(id)) return null;
+  const movie = await tmdbFetch<MovieDetails>(`/movie/${id}?append_to_response=keywords`, { reuseParsed: true });
+  return movie?.adult === true ? null : movie;
 }
 
 export async function getMovie(id: string, options: TmdbFetchOptions = {}) {
@@ -1253,6 +1281,7 @@ export async function getHomepageMovies(
     const pageParams = new URLSearchParams(params);
     pageParams.set("page", String(index + 1));
     return tmdbFetch<TmdbListResponse>(`${path}?${pageParams}`, {
+      reuseParsed: true,
       signal: AbortSignal.timeout(8000),
     }).catch(() => null);
   }));

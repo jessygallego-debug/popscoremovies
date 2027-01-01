@@ -83,6 +83,7 @@ export default function NotificationsClient() {
     void loadNotifications();
 
     const refreshNotifications = () => {
+      if (document.hidden) return;
       void loadNotifications();
     };
 

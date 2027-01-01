@@ -90,6 +90,7 @@ export default function NotificationBell({
     void loadNotifications();
 
     const refreshNotifications = () => {
+      if (document.hidden) return;
       void loadNotifications();
     };
     const closeOnOutsideClick = (event: PointerEvent) => {

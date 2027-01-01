@@ -36,17 +36,11 @@ type RatingQuestion = {
 
 type MovieRatingRow = {
   rating_source?: string | null;
-  created_at: string;
   genre: string;
   genre_names: string[] | null;
   movie_id: string;
-  movie_title: string;
   popscore: number | null;
-  poster_path: string | null;
   ratings: Record<string, number> | null;
-  release_date: string | null;
-  updated_at: string;
-  user_id: string;
   weights: { key: string; weight: number }[] | null;
 };
 
@@ -91,7 +85,7 @@ async function supabaseFetch<T>(path: string): Promise<T | null> {
       Authorization: `Bearer ${config.key}`,
       "Content-Type": "application/json",
     },
-    next: { revalidate: 30 },
+    cache: "no-store",
   });
 
   if (!response.ok) {
@@ -101,17 +95,18 @@ async function supabaseFetch<T>(path: string): Promise<T | null> {
   return response.json() as Promise<T>;
 }
 
-async function getMovieRatingRows() {
+async function getMovieRatingRows(filter: string) {
   const pageSize = 1000;
   const rows: MovieRatingRow[] = [];
   let offset = 0;
 
   for (;;) {
     const page = await supabaseFetch<MovieRatingRow[]>(
-      `/movie_ratings?select=user_id,movie_id,movie_title,poster_path,release_date,genre,genre_names,ratings,weights,popscore,rating_source,created_at,updated_at&order=updated_at.desc&limit=${pageSize}&offset=${offset}`
+      `/movie_ratings?${filter}&select=movie_id,genre,genre_names,ratings,weights,popscore,rating_source&order=updated_at.desc,id.asc&limit=${pageSize}&offset=${offset}`
     );
 
-    if (!page?.length) {
+    if (!page) return null;
+    if (!page.length) {
       break;
     }
 
@@ -596,20 +591,16 @@ export async function GET(request: NextRequest) {
   const questions = ratingGenre
     ? GENRE_RATING_CONFIGS[ratingGenre].questions
     : [];
-  const [movies, allRatingRows] = await Promise.all([
+  const hasUser = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(userId);
+  const [movies, userRows] = await Promise.all([
     getRecommendationMovies(tmdbGenreId, CANDIDATE_LIMIT, movieLocalePreference),
-    getMovieRatingRows(),
+    hasUser ? getMovieRatingRows(`user_id=eq.${userId}`) : [],
   ]);
-  const genreRatingRows = ratingGenre
-    ? allRatingRows.filter((row) => rowMatchesGenre(row, ratingGenre))
-    : allRatingRows;
-  const userRows = userId
-    ? allRatingRows.filter((row) => row.user_id === userId)
-    : [];
+  if (!userRows) return NextResponse.json({ movies: [], mode: "fallback", highRatedCount: 0, message: "Your ratings are temporarily unavailable. Please try again." }, { status: 503 });
   const userRatedMovieIds = buildCompletedRatingMovieIds(userRows);
   // Existing watches are public activity. Paginate so large imported libraries
   // cannot silently leak already-watched movies back into recommendations.
-  if (/^[0-9a-f-]{36}$/i.test(userId)) {
+  if (hasUser) {
     for (let offset = 0; ; offset += 1000) {
       const watches = await supabaseFetch<{ movie_id: string }[]>(`/user_movie_watches?user_id=eq.${userId}&select=movie_id&order=id&limit=1000&offset=${offset}`);
       if (!watches) return NextResponse.json({ movies: [], mode: "fallback", highRatedCount: 0, message: "Your watch history is temporarily unavailable. Please try again." }, { status: 503 });
@@ -632,6 +623,17 @@ export async function GET(request: NextRequest) {
     filterCandidateMoviesByLocale(uniqueMovies([...seededMovies.filter(movie => movie.genre_ids?.includes(Number(tmdbGenreId))), ...movies]), movieLocalePreference),
     minReleaseYear
   ).filter((movie) => !userRatedMovieIds.has(normalizeMovieId(movie.id)));
+  // Rank only eligible candidates. Keep the full personal history for taste and exclusions.
+  const ids = candidateMovies.map(movie => String(movie.id)).filter(id => /^\d+$/.test(id));
+  const genreRatingRows: MovieRatingRow[] = [];
+  for (let start = 0; start < ids.length; start += 150) {
+    const filter = `movie_id=in.(${ids.slice(start, start + 150).join(",")})`;
+    const rows = await getMovieRatingRows(filter);
+    if (!rows) return NextResponse.json({ movies: [], mode: "fallback", highRatedCount: 0, message: "Movie ratings are temporarily unavailable. Please try again." }, { status: 503 });
+    for (const row of rows) {
+      if (!ratingGenre || rowMatchesGenre(row, ratingGenre)) genreRatingRows.push(row);
+    }
+  }
   const aggregates = buildMovieAggregates(genreRatingRows, questions);
 
   if (!ratingGenre || highRatedRows.length < 3) {

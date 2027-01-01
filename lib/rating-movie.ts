@@ -1,10 +1,10 @@
 import { getMovieRatingGenreConsensus } from "./rating-genre-consensus";
 import { applyRatingGenreConsensus, hasSupportedRatingGenre, resolveAutomaticRatingGenre } from "./rating-genre-resolver";
-import { getMovie } from "./tmdb";
+import { getRatingMovie } from "./tmdb";
 
 export async function loadRatingMovie(movieId: string) {
   const [movie, consensus] = await Promise.all([
-    getMovie(movieId),
+    getRatingMovie(movieId),
     getMovieRatingGenreConsensus(movieId).catch(() => null),
   ]);
   const genreNames = movie?.genres.map(genre => genre.name) ?? [];

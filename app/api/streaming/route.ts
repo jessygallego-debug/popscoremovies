@@ -4,6 +4,9 @@ import { groupStreamingProviders, streamingServiceName } from "@/lib/streaming-p
 import { applyStreamingGenreFilter, getRecentlyReleasedStreamingMovie, getStreamingMovies, getStreamingProviders, getMovieStreamingCoverage, getStreamingSearchPage, getStreamingRuntimeAndOffers, getStreamingSubscriptionIds, isCustomStreamingGenre, matchesSavedStreamingGenre, matchesStreamingGenre, MOVIE_GENRE_FILTERS, type MovieSummary, type StreamingOffer } from "@/lib/tmdb";
 import { MOVIE_REGION_OPTIONS } from "@/lib/movie-locale";
 
+// Only successful public directories, keyed by the country in the URL.
+const directoryHeaders = { "Vercel-CDN-Cache-Control": "public, s-maxage=900" };
+
 const RECENT_RELEASE_DAYS = 90;
 const HOMEPAGE_MOVIE_LIMIT = 12;
 const TONIGHT_CANDIDATE_LIMIT = 12;
@@ -123,7 +126,7 @@ export async function GET(request: Request) {
         }
       }
       if (groups.length && failures === groups.length) throw new Error("Provider catalogs unavailable.");
-      return Response.json({ providers: verified, incomplete: failures > 0 });
+      return Response.json({ providers: verified, incomplete: failures > 0 }, failures ? undefined : { headers: directoryHeaders });
     }
     const homepage = input.get("mode") === "homepage";
     const featured = input.get("mode") === "featured";
@@ -134,8 +137,8 @@ export async function GET(request: Request) {
     if (runtimeParam !== null && (!/^\d{2,3}$/.test(runtimeParam) || runtime < 45 || runtime > 240 || homepage)) {
       return Response.json({ error: "Choose a runtime limit from 45 to 240 minutes." }, { status: 400 });
     }
-    const providers = (ranked || saved) && !input.get("services") ? [] : await getStreamingProviders(region);
-    if (input.get("mode") === "providers") return Response.json({ providers: groupStreamingProviders(providers) });
+    const providers = input.get("mode") !== "providers" && !input.get("services") ? [] : await getStreamingProviders(region);
+    if (input.get("mode") === "providers") return Response.json({ providers: groupStreamingProviders(providers) }, { headers: directoryHeaders });
     const ids = [...new Set((input.get("services") ?? "").split(",").filter(Boolean))];
     if ((!ranked && !saved && !ids.length && runtimeParam === null && input.get("mode") !== "search") || ids.length > 500 ||
       (!homepage && ids.some(id => !providers.some(p => String(p.provider_id) === id)))) {
@@ -152,9 +155,10 @@ export async function GET(request: Request) {
     }
     const groups = groupStreamingProviders(providers);
     const selectedIds = homepage ? ids.filter(id => /^\d+$/.test(id)) : ids;
-    const expandedIds = [...new Set(groups.filter(group => group.provider_ids?.some(id => selectedIds.includes(String(id)))).flatMap(group => group.provider_ids ?? [group.provider_id]))];
-    const selectedNames = new Set(groups.filter(group => group.provider_ids?.some(id => selectedIds.includes(String(id))))
-      .map(group => group.provider_name.toLowerCase()));
+    const selected = new Set(selectedIds);
+    const selectedGroups = groups.filter(group => group.provider_ids?.some(id => selected.has(String(id))));
+    const expandedIds = [...new Set(selectedGroups.flatMap(group => group.provider_ids ?? [group.provider_id]))];
+    const selectedNames = new Set(selectedGroups.map(group => group.provider_name.toLowerCase()));
     async function tonightAvailability(movieId: number) {
       const details = await getStreamingRuntimeAndOffers(movieId, region);
       if (!details || details.runtime > runtime) return null;

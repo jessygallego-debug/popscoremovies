@@ -1,3 +1,4 @@
+import { watchlistAlertPilotEnabled } from "@/lib/watchlist-alert-pilot";
 import type { Metadata } from "next";
 import SiteHeader from "@/app/components/site-header";
 import ScrollMemory from "@/app/components/scroll-memory";
@@ -19,7 +20,7 @@ export default function WatchlistPage() {
       <section className="home-frame relative mx-auto max-w-[1500px] px-5 py-6 sm:px-8">
         <SiteHeader />
 
-        <WatchlistClient />
+        <WatchlistClient alertsEnabled={watchlistAlertPilotEnabled()} />
       </section>
     </main>
   );

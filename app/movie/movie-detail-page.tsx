@@ -1,3 +1,4 @@
+import { cache } from "react";
 
 import SpoilerText from "@/app/components/spoiler-text";
 import { hasSpoiler } from "@/lib/review-comments";
@@ -34,7 +35,7 @@ import { absoluteUrl, truncateDescription } from "@/lib/site-url";
 import {
   backdropUrl,
   formatReleaseMonthYear,
-  getMovie,
+  getMovie as loadMovie,
   getMovieWatchProviders,
   isTmdbConfigured,
   type MovieWatchProviders,
@@ -47,6 +48,9 @@ import {
 import { discussionHref, genreHref, movieHref } from "@/lib/urls";
 
 export const revalidate = 3600;
+
+// Share the parsed details between metadata, canonical redirect and render.
+export const getMovie = cache((id: string) => loadMovie(id, { reuseParsed: true }));
 
 type MovieDetails = NonNullable<Awaited<ReturnType<typeof getMovie>>>;
 type MovieDetailSearchParams = {
@@ -355,7 +359,7 @@ export async function MovieDetailPage({
     : null;
   const mainActors =
     movie.credits?.cast
-      ?.sort((a, b) => a.order - b.order)
+      ?.slice().sort((a, b) => a.order - b.order)
       .slice(0, 5)
       .map((actor) => actor.name) ?? [];
   const directors = Array.from(

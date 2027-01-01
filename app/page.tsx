@@ -97,8 +97,7 @@ export async function generateMetadata({
 export default async function Home({ searchParams }: {
   searchParams: Promise<{ genre?: string; query?: string; collection?: string; view?: string }>;
 }) {
-  const [params, requestHeaders, cookieStore] = await Promise.all([searchParams, headers(), cookies()]);
-  const region = resolveMovieRegion(requestHeaders, cookieStore.get(MOVIE_REGION_COOKIE)?.value);
+  const params = await searchParams;
   const today = new Date().toISOString().slice(0, 10);
   const query = params.query?.trim() ?? "";
   const activeGenre = MOVIE_GENRE_FILTERS.find(genre => genre.id === params.genre);
@@ -107,6 +106,9 @@ export default async function Home({ searchParams }: {
   const topRated = view === "top-rated" && !query && !collectionId;
   const filtered = Boolean(collectionId || query || activeGenre);
   const curated = !filtered && !view;
+  // Collections, title searches, global trends and rankings ignore country.
+  const needsRegion = !collectionId && !query && !topRated && (activeGenre || view !== "trending");
+  const region = needsRegion ? resolveMovieRegion(await headers(), (await cookies()).get(MOVIE_REGION_COOKIE)?.value) : "";
   const collection = collectionId ? await getMovieCollection(collectionId).catch(() => null) : null;
   const [movies, trending, upcoming, ranking] = await Promise.all([
     collectionId

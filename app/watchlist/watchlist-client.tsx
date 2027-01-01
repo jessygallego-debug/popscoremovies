@@ -41,7 +41,7 @@ function WatchlistHeading({ count }: { count?: number }) {
   </header>;
 }
 
-function PersonalWatchlist({ userId }: { userId: string }) {
+function PersonalWatchlist({ userId, alertsEnabled }: { userId: string; alertsEnabled: boolean }) {
   const [movies, setMovies] = useState<WatchlistMovie[]>();
   const [ratedIds, setRatedIds] = useState(new Set<string>());
   const [loadError, setLoadError] = useState("");
@@ -128,7 +128,7 @@ function PersonalWatchlist({ userId }: { userId: string }) {
 
   return <>
     <WatchlistHeading count={movies?.length} />
-    <WatchlistAlertPilot userId={userId} country={availability.country} services={[...availability.serviceIds]} />
+    {alertsEnabled && <WatchlistAlertPilot userId={userId} country={availability.country} services={[...availability.serviceIds]} />}
     {notice && <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <span role={notice.error ? "alert" : "status"} className={notice.error ? "text-amber-300" : "text-slate-300"}>{notice.text}</span>
       {notice.undo && <button type="button" className="min-h-9 font-bold text-yellow-300 underline" onClick={() => void undo(notice.undo!)}>Undo</button>}
@@ -191,9 +191,9 @@ function PersonalWatchlist({ userId }: { userId: string }) {
   </>;
 }
 
-export default function WatchlistClient() {
+export default function WatchlistClient({ alertsEnabled }: { alertsEnabled: boolean }) {
   const { user, isLoading } = usePopFile();
-  if (user) return <PersonalWatchlist key={user.id} userId={user.id} />;
+  if (user) return <PersonalWatchlist alertsEnabled={alertsEnabled} key={user.id} userId={user.id} />;
 
   return <>
     <WatchlistHeading />
